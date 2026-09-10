@@ -22,31 +22,50 @@
 ;
 ; ABOUT THIS FILE (2026-09-10 REWRITE)
 ;
+; This is GenoScope's verification.nls framework, carried over as directly as B3GET's model
+; allows and then adapted to B3GET's domain. The logging/printing/export layer below --
+; add-to-setup-log, add-to-runtime-log, formatted-row, print-verification-summary,
+; export-verification-log, run-full-verification-suite, print-log-summary, end-verification --
+; is GenoScope's own layer, kept as close to line-for-line as B3GET's globals allow. What
+; changed: GenoScope-specific fields that don't exist in B3GET (run-id -> simulation-id,
+; calibrator/treatment/sample columns, the CSV-driven run-test-file harness) were dropped or
+; renamed to their B3GET equivalent, and the ~247 individual checks are B3GET's own (ported
+; from B3GET's old verification code below, plus new ones adapted from GenoScope's own
+; assert-... library wherever a workable equivalent exists in B3GET today).
+;
 ; This file has two parts:
 ;
-;   1. NEW VERIFICATION SUITE (below) -- a GenoScope-style testing framework, adapted to B3GET.
-;      Every check in B3GET's old verification code (part 2) has been ported into this new
-;      framework as a named "assert-..." reporter, organized to mirror how GenoScope organizes
-;      its own verification.nls: named assertion reporters, grouped into domain orchestrators,
-;      with a shared logging / printing / CSV-export layer. A handful of additional checks that
-;      exist in GenoScope and have a workable equivalent in B3GET (e.g. checking that
-;      model-version is a valid string, that individuals stay within the world boundaries) have
-;      also been added under SETUP VERIFICATION and UNIT TESTS, sections B3GET's old code never
-;      had.
+;   1. NEW VERIFICATION SUITE (below) -- GenoScope's framework + B3GET's checks.
 ;
 ;   2. ORIGINAL B3GET VERIFICATION CODE (bottom of file, unchanged) -- kept exactly as it was so
 ;      nothing is lost and nothing that currently calls `generate-verification-tape` (see
 ;      interface.nls and results.nls) breaks. Kristy: once you've confirmed that a given old
 ;      check has a working equivalent above, you can delete that old check one at a time.
 ;
-; A NOTE ON GLOBAL VARIABLES: GenoScope's framework stores its logs in global list variables
-; (setup-verification-log, runtime-verification-log) that get appended to as checks run. Adding
-; new globals requires editing the `globals [ ... ]` block in B3GET.nlogox, which is outside the
-; instruction to change verification.nls only -- so this version is written functionally instead:
-; every `run-...-verification` reporter returns its own list of result rows, which you then hand
-; to a print or export function. Nothing here reads or writes any new global state, and nothing
-; in B3GET.nlogox needed to change. (If you'd rather have global accumulating logs like
-; GenoScope's, that's a quick follow-up change, but it does require a small B3GET.nlogox edit.)
+; GLOBAL VARIABLES: like GenoScope, this suite keeps its results in global list variables
+; (setup-verification-log, runtime-verification-log) that add-to-setup-log / add-to-runtime-log
+; append to, plus a code-location string used for debugging (set at the top of every run-...
+; procedure, same as GenoScope). All three are new globals added to B3GET.nlogox's
+; `globals [ ... ]` block, initialized alongside `verification-results` in setup (see the
+; companion diff to that file). Nothing else in B3GET.nlogox changed.
+;
+; THINGS THAT DID NOT CARRY OVER, AND WHY:
+;   - run-test-file / the CSV-driven test harness: GenoScope uses this to set up its own
+;     simulation from test data and run it to completion. B3GET has no equivalent test-data
+;     format yet -- that's the empirical-data-import / calibration pipeline Kristy is building.
+;     run-full-verification-suite below has a TODO marking where this plugs in later.
+;   - use-profiler / profiler:stop in end-verification: B3GET doesn't have a use-profiler
+;     toggle -- profiler start/stop is currently managed elsewhere, by the "helper" mechanism
+;     tied to verification-rate (see results.nls). Calling profiler:stop here could stop a
+;     profiling session that mechanism still expects to be running, so it's left out with a
+;     comment rather than guessed at.
+;   - add-runtime-profiler-log's benchmark-ms-per-call call list: GenoScope hardcodes a
+;     millisecond budget per subroutine, calibrated to GenoScope's own code. Those numbers are
+;     meaningless for B3GET's different subroutines, so the mechanism is here but the actual
+;     call list is a TODO rather than invented numbers.
+;   - GenoScope's setup checks for CSV import, calibration/validation sample delineation, and
+;     gene/physiolog/treatment counts: no B3GET equivalent yet (same empirical-data pipeline as
+;     above). Revisit when that pipeline exists.
 ;
 ; A NOTE ON RUNNING THESE CHECKS: run-setup-verification and run-runtime-verification (and
 ; everything they call) are read-only -- they never call `random` and never change simulation
@@ -57,73 +76,126 @@
 ; the unit tests before or after a simulation, not in the middle of one. (This is unrelated to
 ; the "helper" turtle RNG question tracked in B3GET-quantum-chimp issue #2.)
 ;
-; HOW TO RUN THIS SUITE: each of the run-and-... procedures below is a one-call entry point you
-; can type into the Command Center or wire up to a button:
-;
-;   run-and-print-verification-unit-tests     -- safe any time simulation isn't running
-;   run-and-print-setup-verification          -- call once, right after `setup`
-;   run-and-print-runtime-verification         -- call any time during `go`
-;   run-and-export-setup-verification          -- same, but writes a CSV instead of printing
-;   run-and-export-runtime-verification
-;
 ; =================================================================================================================== ;
 
 ;====================================================================================================================================================
 ; RUNNING THE SUITE
 ;====================================================================================================================================================
 
-to-report run-verification-unit-tests
-  ; See "A NOTE ON RUNNING THESE CHECKS" above -- this is the one part of the suite that is not
-  ; safe to run in the middle of a simulation you need to reproduce exactly.
-  let rows []
+to print-log-summary
 
-  set rows lput (formatted-row "generate-timestamp" "timestamp-is-not-empty" true (assert-generate-timestamp-not-empty)) rows
-  set rows lput (formatted-row "generate-timestamp" "timestamp-is-alphanumeric" true (assert-generate-timestamp-alphanumeric)) rows
-  set rows lput (formatted-row "generate-timestamp" "timestamp-is-unique-across-calls" true (assert-generate-timestamp-generates-unique-values)) rows
+  output-print ""
+  output-print "  --------------------------------------------------"
+  output-print (word "  VERIFICATION RESULTS - " date-and-time )
+  output-print "  --------------------------------------------------"
+  output-print ""
+  output-print (word "  Simulation: " simulation-id)
+  output-print ""
 
-  report rows
+  print-setup-verification-summary
+  print-runtime-verification-summary
+
+  output-print "  --------------------------------------------------"
+
 end
 
-to-report run-setup-verification
-  ; Checks about the state of the simulation right after `setup` finishes, before `go` has
-  ; run at all. Call this once per simulation, immediately after setup.
-  let rows []
+to run-full-verification-suite
+  set code-location "run-full-verification-suite"
 
-  set rows lput (formatted-row "setup" "model-version-is-a-non-empty-string" true (assert-model-version-is-a-non-empty-string)) rows
-  set rows lput (formatted-row "setup" "simulation-id-is-a-non-empty-string" true (assert-simulation-id-is-a-non-empty-string)) rows
-  set rows lput (formatted-row "setup" "path-to-experiment-is-set" true (assert-path-to-experiment-is-set)) rows
-  set rows lput (formatted-row "setup" "population-exists-after-setup" true (assert-population-exists-after-setup)) rows
-  set rows lput (formatted-row "setup" "all-individuals-within-world-boundaries" true (assert-all-individuals-within-world-boundaries)) rows
-  set rows lput (formatted-row "setup" "all-labels-are-valid" true (assert-all-labels-are-valid)) rows
+  ; Clear output and reset logs
+  clear-output
+  reset-verification-logs
+
+  ; Unit testing
+  run-verification-unit-tests
+
+  ; TODO: once B3GET has test-data files to set up a simulation from (the empirical-data-import
+  ; / calibration pipeline), run-setup-verification and run-runtime-verification belong here too,
+  ; the way GenoScope's run-full-verification-suite calls run-test-file. For now, use
+  ; run-and-print-setup-verification / run-and-print-runtime-verification directly during an
+  ; actual simulation instead.
+
+  ; Summary printout
+  print-log-summary
+
+end
+
+to reset-verification-logs
+  set setup-verification-log []
+  set runtime-verification-log []
+end
+
+to run-verification-unit-tests
+  set code-location "run-verification-unit-tests"
+
+  ; Unit-test results are logged to setup-verification-log since, like setup checks, they
+  ; don't depend on `go` having run at all. See "A NOTE ON RUNNING THESE CHECKS" above --
+  ; this is the one part of the suite that is not safe to run mid-simulation.
+
+  add-to-setup-log "generate-timestamp" "timestamp-is-not-empty" true (assert-generate-timestamp-not-empty)
+  add-to-setup-log "generate-timestamp" "timestamp-is-alphanumeric" true (assert-generate-timestamp-alphanumeric)
+  add-to-setup-log "generate-timestamp" "timestamp-is-unique-across-calls" true (assert-generate-timestamp-generates-unique-values)
+
+end
+
+to run-setup-verification
+  set code-location "run-setup-verification"
+
+  ; Checks about the state of the simulation right after `setup` finishes, before `go` has run
+  ; at all. Call this once per simulation, immediately after setup.
+
+  add-to-setup-log "setup" "model-version-is-a-non-empty-string" true (assert-model-version-is-a-non-empty-string)
+  add-to-setup-log "setup" "simulation-id-is-a-non-empty-string" true (assert-simulation-id-is-a-non-empty-string)
+  add-to-setup-log "setup" "path-to-experiment-is-set" true (assert-path-to-experiment-is-set)
+  add-to-setup-log "setup" "population-exists-after-setup" true (assert-population-exists-after-setup)
+  add-to-setup-log "setup" "all-individuals-within-world-boundaries" true (assert-all-individuals-within-world-boundaries)
+  add-to-setup-log "setup" "all-labels-are-valid" true (assert-all-labels-are-valid)
 
   ; TODO: GenoScope's setup verification also covers CSV import, calibration/validation sample
   ; delineation, and gene/physiolog/treatment counts -- none of which B3GET has yet. Revisit this
-  ; section when the quantum-calibration / empirical-data-import pipeline is built (this is the
-  ; validation work Kristy is doing ahead of the calibration pipeline).
+  ; section when the quantum-calibration / empirical-data-import pipeline is built.
 
-  report rows
 end
 
-to-report run-runtime-verification
+to run-runtime-verification
+  set code-location "run-runtime-verification"
+
   ; Checks made during an active simulation (i.e. anywhere inside the `go` loop). This is the
   ; direct successor to the old generate-verification-tape below -- same idea, same checks,
   ; reorganized. Note this does NOT replace any existing call to generate-verification-tape;
   ; those still run exactly as before until Kristy migrates the call sites herself.
-  report (sentence
-    run-runtime-verification-core
-    run-runtime-verification-perception-and-decisions
-    run-runtime-verification-traits
-    run-runtime-verification-movement-and-signaling
-    run-runtime-verification-life-history
-    run-runtime-verification-resource-sharing
-    run-runtime-verification-social-behavior
-    run-runtime-verification-reproduction
-  )
+
+  run-runtime-verification-core
+
+  run-runtime-verification-perception-and-decisions
+
+  run-runtime-verification-traits
+
+  run-runtime-verification-movement-and-signaling
+
+  run-runtime-verification-life-history
+
+  run-runtime-verification-resource-sharing
+
+  run-runtime-verification-social-behavior
+
+  run-runtime-verification-reproduction
+
 end
 
 ;====================================================================================================================================================
 ; LOGGING UTILITIES
 ;====================================================================================================================================================
+
+to add-to-setup-log [ subroutine-name assertion-name expected actual ]
+  let row formatted-row subroutine-name assertion-name expected actual
+  set setup-verification-log lput row setup-verification-log
+end
+
+to add-to-runtime-log [ subroutine-name assertion-name expected actual ]
+  let row formatted-row subroutine-name assertion-name expected actual
+  set runtime-verification-log lput row runtime-verification-log
+end
 
 to-report formatted-row [ subroutine-name assertion-name expected actual ]
   report (list
@@ -139,9 +211,34 @@ to-report formatted-row [ subroutine-name assertion-name expected actual ]
   )
 end
 
+to add-runtime-profiler-log [ subroutine-name benchmark-ms-per-call ]
+  ; Mirrors GenoScope's add-runtime-profiler-log. GenoScope calls this once per subroutine with
+  ; a hand-calibrated millisecond budget; B3GET doesn't have those budgets calibrated yet (see
+  ; the TODO under run-runtime-verification-core below), so nothing calls this yet -- the
+  ; mechanism is here, ready for when benchmark numbers exist.
+
+  let calls profiler:calls subroutine-name
+  let total-time profiler:exclusive-time subroutine-name
+
+  ifelse (calls > 0) [
+    let time-per-call (total-time / calls)
+    add-to-runtime-log subroutine-name "performance-benchmark" true (time-per-call <= benchmark-ms-per-call)
+  ][
+    add-to-runtime-log subroutine-name "subroutine-never-called" true false
+  ]
+end
+
 ;====================================================================================================================================================
-; PRINTING RESULTS TO THE COMMAND CENTER / OUTPUT AREA
+; PRINTING RESULTS TO THE OUTPUT AREA
 ;====================================================================================================================================================
+
+to print-runtime-verification-summary
+  print-verification-summary "Runtime Verification" runtime-verification-log
+end
+
+to print-setup-verification-summary
+  print-verification-summary "Setup Verification" setup-verification-log
+end
 
 to print-verification-summary [ suite-name rows ]
 
@@ -150,8 +247,8 @@ to print-verification-summary [ suite-name rows ]
   let assertion-column 5
   let result-column 6
 
-  print (word "  ---------- " suite-name " ----------")
-  print ""
+  output-print (word "  ---------- " suite-name " ----------")
+  output-print ""
 
   let subroutine-names remove-duplicates map [ row -> item subroutine-column row ] rows
 
@@ -174,58 +271,83 @@ to print-verification-summary [ suite-name rows ]
     let total item 3 r
     let fails item 4 r
 
-    print (word "  " subname ": " passed "/" total " passed (" percent "%)")
+    output-print (word "  " subname ": " passed "/" total " passed (" percent "%)")
 
     if not empty? fails [
       let failed-assertions remove-duplicates map [ row -> item assertion-column row ] fails
-      foreach failed-assertions [ name -> print (word "   - FAIL: " name) ]
+      foreach failed-assertions [ name -> output-print (word "   - FAIL: " name) ]
     ]
   ]
 
-  print ""
+  output-print ""
 
 end
 
+to end-verification
+
+  print-log-summary
+
+  if output-results? [
+    export-setup-verification-log
+    export-runtime-verification-log ]
+
+  ; NOTE: GenoScope also stops the profiler here (`if use-profiler [ profiler:stop ]`). B3GET
+  ; doesn't have a use-profiler toggle -- profiler start/stop is managed elsewhere by the
+  ; "helper" mechanism (see results.nls), so stopping it here could cut off a profiling session
+  ; that mechanism still expects to be running. Left out deliberately; see the file header.
+
+end
+
+; ---------------------------------------------------------------------------------------------------------------------------------------------------
+; One-call convenience entry points for the Command Center or a button, since the procedures
+; above (matching GenoScope's naming) separate "run the checks" from "print/export the results."
+; ---------------------------------------------------------------------------------------------------------------------------------------------------
+
 to run-and-print-verification-unit-tests
-  print-verification-summary "Unit Tests" run-verification-unit-tests
+  run-verification-unit-tests
+  print-setup-verification-summary
 end
 
 to run-and-print-setup-verification
-  print-verification-summary "Setup Verification" run-setup-verification
+  run-setup-verification
+  print-setup-verification-summary
 end
 
 to run-and-print-runtime-verification
-  print-verification-summary "Runtime Verification" run-runtime-verification
+  run-runtime-verification
+  print-runtime-verification-summary
+end
+
+to run-and-export-setup-verification
+  run-setup-verification
+  export-setup-verification-log
+end
+
+to run-and-export-runtime-verification
+  run-runtime-verification
+  export-runtime-verification-log
 end
 
 ;====================================================================================================================================================
 ; EXPORTING RESULTS TO CSV
 ;====================================================================================================================================================
 
-to export-verification-log [ rows log-type ]
+to export-runtime-verification-log
+  export-verification-log runtime-verification-log "runtime"
+end
+
+to export-setup-verification-log
+  export-verification-log setup-verification-log "setup"
+end
+
+to export-verification-log [ my-log log-type ]
   let filename (word path-to-experiment log-type "-verification-log.csv")
 
   let header-row (list "date-and-time" "model-version" "simulation-id" "ticks"
     "subroutine" "assertion" "result" "expected" "actual")
-  let full-log (sentence (list header-row) rows)
+  let full-log (sentence (list header-row) my-log)
 
   csv:to-file filename full-log
-end
-
-to export-setup-verification-log [ rows ]
-  export-verification-log rows "setup"
-end
-
-to export-runtime-verification-log [ rows ]
-  export-verification-log rows "runtime"
-end
-
-to run-and-export-setup-verification
-  export-setup-verification-log run-setup-verification
-end
-
-to run-and-export-runtime-verification
-  export-runtime-verification-log run-runtime-verification
 end
 
 ;====================================================================================================================================================
@@ -239,423 +361,407 @@ end
 ; -calibration / -results.
 ; ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-to-report run-runtime-verification-core
-  let rows []
+to run-runtime-verification-core
+  set code-location "run-runtime-verification-core"
 
   ; ---------- GO ----------
-  set rows lput (formatted-row "go" "all-individuals-either-gestatee-infant-juvenile-or-adult" true (assert-all-individuals-either-gestatee-infant-juvenile-or-adult)) rows
+  add-to-runtime-log "go" "all-individuals-either-gestatee-infant-juvenile-or-adult" true (assert-all-individuals-either-gestatee-infant-juvenile-or-adult)
 
   ; ---------- MODEL STRUCTURE ----------
-  set rows lput (formatted-row "go" "not-any-individuals-with-negative-energy-supply" true (assert-not-any-individuals-with-negative-energy-supply)) rows
-  set rows lput (formatted-row "go" "there-population-level-variation-in-body-size" true (assert-there-population-level-variation-in-body-size)) rows
+  add-to-runtime-log "go" "not-any-individuals-with-negative-energy-supply" true (assert-not-any-individuals-with-negative-energy-supply)
+  add-to-runtime-log "go" "there-population-level-variation-in-body-size" true (assert-there-population-level-variation-in-body-size)
 
   ; ---------- PLANTS-UPDATE ----------
-  set rows lput (formatted-row "plants-update" "plants-only-updated-once-timestep" true (assert-plants-only-updated-once-timestep)) rows
-  set rows lput (formatted-row "plants-update" "no-plants-energy-supply-exceeds-maximum-allowed" true (assert-no-plants-energy-supply-exceeds-maximum-allowed)) rows
+  add-to-runtime-log "plants-update" "plants-only-updated-once-timestep" true (assert-plants-only-updated-once-timestep)
+  add-to-runtime-log "plants-update" "no-plants-energy-supply-exceeds-maximum-allowed" true (assert-no-plants-energy-supply-exceeds-maximum-allowed)
 
   ; ---------- DETERIORATE ----------
-  set rows lput (formatted-row "deteriorate" "calls-to-deteriorate-same-as-non-decayed-individuals" true (assert-calls-to-deteriorate-same-as-non-decayed-individuals)) rows
+  add-to-runtime-log "deteriorate" "calls-to-deteriorate-same-as-non-decayed-individuals" true (assert-calls-to-deteriorate-same-as-non-decayed-individuals)
 
   ; ---------- UPDATE-APPEARANCE ----------
-  set rows lput (formatted-row "update-appearance" "all-individuals-body-size-between-0-and-1" true (assert-all-individuals-body-size-between-0-and-1)) rows
+  add-to-runtime-log "update-appearance" "all-individuals-body-size-between-0-and-1" true (assert-all-individuals-body-size-between-0-and-1)
 
   ; ---------- GET-SHAPE ----------
-  set rows lput (formatted-row "get-shape" "all-female-individuals-circle-shaped" true (assert-all-female-individuals-circle-shaped)) rows
-  set rows lput (formatted-row "get-shape" "all-male-individuals-triangle-shaped" true (assert-all-male-individuals-triangle-shaped)) rows
+  add-to-runtime-log "get-shape" "all-female-individuals-circle-shaped" true (assert-all-female-individuals-circle-shaped)
+  add-to-runtime-log "get-shape" "all-male-individuals-triangle-shaped" true (assert-all-male-individuals-triangle-shaped)
 
   ; ---------- DO-ACTIONS ----------
-  set rows lput (formatted-row "do-actions" "calls-to-actions-same-as-number-living-individuals" true (assert-calls-to-actions-same-as-number-living-individuals)) rows
-  set rows lput (formatted-row "do-actions" "individuals-not-completed-actions-with-energy-0" true (assert-individuals-not-completed-actions-with-energy-0)) rows
-  set rows lput (formatted-row "do-actions" "there-no-actions-can-completed-with-0-cost" true (assert-there-no-actions-can-completed-with-0-cost)) rows
-  set rows lput (formatted-row "do-actions" "dead-individuals-not-completed-any-actions" true (assert-dead-individuals-not-completed-any-actions)) rows
-  set rows lput (formatted-row "do-actions" "not-any-living-individuals-higher-energy-cost-than-energy-gains" true (assert-not-any-living-individuals-higher-energy-cost-than-energy-gains)) rows
-
-  report rows
+  add-to-runtime-log "do-actions" "calls-to-actions-same-as-number-living-individuals" true (assert-calls-to-actions-same-as-number-living-individuals)
+  add-to-runtime-log "do-actions" "individuals-not-completed-actions-with-energy-0" true (assert-individuals-not-completed-actions-with-energy-0)
+  add-to-runtime-log "do-actions" "there-no-actions-can-completed-with-0-cost" true (assert-there-no-actions-can-completed-with-0-cost)
+  add-to-runtime-log "do-actions" "dead-individuals-not-completed-any-actions" true (assert-dead-individuals-not-completed-any-actions)
+  add-to-runtime-log "do-actions" "not-any-living-individuals-higher-energy-cost-than-energy-gains" true (assert-not-any-living-individuals-higher-energy-cost-than-energy-gains)
 end
 
-to-report run-runtime-verification-perception-and-decisions
-  let rows []
+to run-runtime-verification-perception-and-decisions
+  set code-location "run-runtime-verification-perception-and-decisions"
 
   ; ---------- CONSIDER-ENVIRONMENT ----------
-  set rows lput (formatted-row "consider-environment" "individual-calls-to-consider-environment-same-number-as-living-individuals" true (assert-individual-calls-to-consider-environment-same-number-as-living-individuals)) rows
-  set rows lput (formatted-row "consider-environment" "there-not-any-individuals-not-anima1s" true (assert-there-not-any-individuals-not-anima1s)) rows
-  set rows lput (formatted-row "consider-environment" "not-any-individuals-with-no-day-perception-can-see-environment-during-day" true (assert-not-any-individuals-with-no-day-perception-can-see-environment-during-day)) rows
-  set rows lput (formatted-row "consider-environment" "not-any-individuals-with-no-night-perception-can-see-environment-during-night" true (assert-not-any-individuals-with-no-night-perception-can-see-environment-during-night)) rows
-  set rows lput (formatted-row "consider-environment" "not-any-individuals-with-no-visual-range-can-see-environment" true (assert-not-any-individuals-with-no-visual-range-can-see-environment)) rows
-  set rows lput (formatted-row "consider-environment" "not-any-individuals-with-no-visual-angle-can-see-environment" true (assert-not-any-individuals-with-no-visual-angle-can-see-environment)) rows
-  set rows lput (formatted-row "consider-environment" "gestatees-can-always-see-living-mothers" true (assert-gestatees-can-always-see-living-mothers)) rows
-  set rows lput (formatted-row "consider-environment" "individuals-alive-can-see-carried-offpsring" true (assert-individuals-alive-can-see-carried-offpsring)) rows
-  set rows lput (formatted-row "consider-environment" "there-no-duplicates-in-my-environment" true (assert-there-no-duplicates-in-my-environment)) rows
-  set rows lput (formatted-row "consider-environment" "dead-individuals-not-anything-in-my-environment" true (assert-dead-individuals-not-anything-in-my-environment)) rows
-  set rows lput (formatted-row "consider-environment" "not-any-fully-decayed-individuals-in-someones-my-environment" true (assert-not-any-fully-decayed-individuals-in-someones-my-environment)) rows
+  add-to-runtime-log "consider-environment" "individual-calls-to-consider-environment-same-number-as-living-individuals" true (assert-individual-calls-to-consider-environment-same-number-as-living-individuals)
+  add-to-runtime-log "consider-environment" "there-not-any-individuals-not-anima1s" true (assert-there-not-any-individuals-not-anima1s)
+  add-to-runtime-log "consider-environment" "not-any-individuals-with-no-day-perception-can-see-environment-during-day" true (assert-not-any-individuals-with-no-day-perception-can-see-environment-during-day)
+  add-to-runtime-log "consider-environment" "not-any-individuals-with-no-night-perception-can-see-environment-during-night" true (assert-not-any-individuals-with-no-night-perception-can-see-environment-during-night)
+  add-to-runtime-log "consider-environment" "not-any-individuals-with-no-visual-range-can-see-environment" true (assert-not-any-individuals-with-no-visual-range-can-see-environment)
+  add-to-runtime-log "consider-environment" "not-any-individuals-with-no-visual-angle-can-see-environment" true (assert-not-any-individuals-with-no-visual-angle-can-see-environment)
+  add-to-runtime-log "consider-environment" "gestatees-can-always-see-living-mothers" true (assert-gestatees-can-always-see-living-mothers)
+  add-to-runtime-log "consider-environment" "individuals-alive-can-see-carried-offpsring" true (assert-individuals-alive-can-see-carried-offpsring)
+  add-to-runtime-log "consider-environment" "there-no-duplicates-in-my-environment" true (assert-there-no-duplicates-in-my-environment)
+  add-to-runtime-log "consider-environment" "dead-individuals-not-anything-in-my-environment" true (assert-dead-individuals-not-anything-in-my-environment)
+  add-to-runtime-log "consider-environment" "not-any-fully-decayed-individuals-in-someones-my-environment" true (assert-not-any-fully-decayed-individuals-in-someones-my-environment)
 
   ; ---------- MAKE-DECISIONS ----------
-  set rows lput (formatted-row "make-decisions" "every-individuals-alive-decision-vectors" true (assert-every-individuals-alive-decision-vectors)) rows
-  set rows lput (formatted-row "make-decisions" "dead-individuals-not-any-decision-vectors" true (assert-dead-individuals-not-any-decision-vectors)) rows
-  set rows lput (formatted-row "make-decisions" "gestatees-not-target-non-maternal-others" true (assert-gestatees-not-target-non-maternal-others)) rows
-  set rows lput (formatted-row "make-decisions" "no-male-individuals-can-see-gestatee" true (assert-no-male-individuals-can-see-gestatee)) rows
-  set rows lput (formatted-row "make-decisions" "no-female-individuals-can-see-gestatee-isnt-own-offspring" true (assert-no-female-individuals-can-see-gestatee-isnt-own-offspring)) rows
-
-  report rows
+  add-to-runtime-log "make-decisions" "every-individuals-alive-decision-vectors" true (assert-every-individuals-alive-decision-vectors)
+  add-to-runtime-log "make-decisions" "dead-individuals-not-any-decision-vectors" true (assert-dead-individuals-not-any-decision-vectors)
+  add-to-runtime-log "make-decisions" "gestatees-not-target-non-maternal-others" true (assert-gestatees-not-target-non-maternal-others)
+  add-to-runtime-log "make-decisions" "no-male-individuals-can-see-gestatee" true (assert-no-male-individuals-can-see-gestatee)
+  add-to-runtime-log "make-decisions" "no-female-individuals-can-see-gestatee-isnt-own-offspring" true (assert-no-female-individuals-can-see-gestatee-isnt-own-offspring)
 end
 
-to-report run-runtime-verification-traits
-  let rows []
+to run-runtime-verification-traits
+  set code-location "run-runtime-verification-traits"
 
   ; ---------- SUVIVAL-CHANCE ----------
-  set rows lput (formatted-row "survival-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "survival-chance")) rows
-  set rows lput (formatted-row "survival-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "survival-chance")) rows
-  set rows lput (formatted-row "survival-chance" "all-individuals-survival-chance-between-zero-and-one" true (assert-all-individuals-survival-chance-between-zero-and-one)) rows
-  set rows lput (formatted-row "survival-chance" "there-not-any-individuals-low-survival-chance-and-alive" true (assert-there-not-any-individuals-low-survival-chance-and-alive)) rows
+  add-to-runtime-log "survival-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "survival-chance")
+  add-to-runtime-log "survival-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "survival-chance")
+  add-to-runtime-log "survival-chance" "all-individuals-survival-chance-between-zero-and-one" true (assert-all-individuals-survival-chance-between-zero-and-one)
+  add-to-runtime-log "survival-chance" "there-not-any-individuals-low-survival-chance-and-alive" true (assert-there-not-any-individuals-low-survival-chance-and-alive)
 
   ; ---------- BODY-SIZE ----------
-  set rows lput (formatted-row "body-size" "call-count-within-decisions" true (assert-call-count-within-decisions "body-size")) rows
-  set rows lput (formatted-row "body-size" "call-count-matches-actions" true (assert-call-count-matches-actions "body-size")) rows
-  set rows lput (formatted-row "body-size" "all-individuals-body-size-between-zero-and-one" true (assert-all-individuals-body-size-between-zero-and-one)) rows
-  set rows lput (formatted-row "body-size" "infants-larger-than-gestatees" true (assert-infants-larger-than-gestatees)) rows
-  set rows lput (formatted-row "body-size" "juveniles-larger-than-infants" true (assert-juveniles-larger-than-infants)) rows
-  set rows lput (formatted-row "body-size" "adults-larger-than-juveniles" true (assert-adults-larger-than-juveniles)) rows
+  add-to-runtime-log "body-size" "call-count-within-decisions" true (assert-call-count-within-decisions "body-size")
+  add-to-runtime-log "body-size" "call-count-matches-actions" true (assert-call-count-matches-actions "body-size")
+  add-to-runtime-log "body-size" "all-individuals-body-size-between-zero-and-one" true (assert-all-individuals-body-size-between-zero-and-one)
+  add-to-runtime-log "body-size" "infants-larger-than-gestatees" true (assert-infants-larger-than-gestatees)
+  add-to-runtime-log "body-size" "juveniles-larger-than-infants" true (assert-juveniles-larger-than-infants)
+  add-to-runtime-log "body-size" "adults-larger-than-juveniles" true (assert-adults-larger-than-juveniles)
 
   ; ---------- BODY-SHADE ----------
-  set rows lput (formatted-row "body-shade" "call-count-within-decisions" true (assert-call-count-within-decisions "body-shade")) rows
-  set rows lput (formatted-row "body-shade" "call-count-matches-actions" true (assert-call-count-matches-actions "body-shade")) rows
-  set rows lput (formatted-row "body-shade" "all-individuals-body-shade-between-zero-and-one" true (assert-all-individuals-body-shade-between-zero-and-one)) rows
+  add-to-runtime-log "body-shade" "call-count-within-decisions" true (assert-call-count-within-decisions "body-shade")
+  add-to-runtime-log "body-shade" "call-count-matches-actions" true (assert-call-count-matches-actions "body-shade")
+  add-to-runtime-log "body-shade" "all-individuals-body-shade-between-zero-and-one" true (assert-all-individuals-body-shade-between-zero-and-one)
 
   ; ---------- VISUAL-RANGE ----------
-  set rows lput (formatted-row "visual-range" "call-count-within-decisions" true (assert-call-count-within-decisions "visual-range")) rows
-  set rows lput (formatted-row "visual-range" "call-count-matches-actions" true (assert-call-count-matches-actions "visual-range")) rows
-  set rows lput (formatted-row "visual-range" "all-agents-visual-range-between-zero-and-one" true (assert-all-agents-visual-range-between-zero-and-one)) rows
-  set rows lput (formatted-row "visual-range" "adults-higher-visual-range-than-younger-individuals" true (assert-adults-higher-visual-range-than-younger-individuals)) rows
+  add-to-runtime-log "visual-range" "call-count-within-decisions" true (assert-call-count-within-decisions "visual-range")
+  add-to-runtime-log "visual-range" "call-count-matches-actions" true (assert-call-count-matches-actions "visual-range")
+  add-to-runtime-log "visual-range" "all-agents-visual-range-between-zero-and-one" true (assert-all-agents-visual-range-between-zero-and-one)
+  add-to-runtime-log "visual-range" "adults-higher-visual-range-than-younger-individuals" true (assert-adults-higher-visual-range-than-younger-individuals)
 
   ; ---------- VISUAL-ANGLE ----------
-  set rows lput (formatted-row "visual-angle" "call-count-within-decisions" true (assert-call-count-within-decisions "visual-angle")) rows
-  set rows lput (formatted-row "visual-angle" "call-count-matches-actions" true (assert-call-count-matches-actions "visual-angle")) rows
-  set rows lput (formatted-row "visual-angle" "all-individuals-visual-angle-between-zero-and-one" true (assert-all-individuals-visual-angle-between-zero-and-one)) rows
-  set rows lput (formatted-row "visual-angle" "adults-higher-visual-angle-than-younger-individuals" true (assert-adults-higher-visual-angle-than-younger-individuals)) rows
+  add-to-runtime-log "visual-angle" "call-count-within-decisions" true (assert-call-count-within-decisions "visual-angle")
+  add-to-runtime-log "visual-angle" "call-count-matches-actions" true (assert-call-count-matches-actions "visual-angle")
+  add-to-runtime-log "visual-angle" "all-individuals-visual-angle-between-zero-and-one" true (assert-all-individuals-visual-angle-between-zero-and-one)
+  add-to-runtime-log "visual-angle" "adults-higher-visual-angle-than-younger-individuals" true (assert-adults-higher-visual-angle-than-younger-individuals)
 
   ; ---------- DAY-PERCEPTION ----------
-  set rows lput (formatted-row "day-perception" "call-count-within-decisions" true (assert-call-count-within-decisions "day-perception")) rows
-  set rows lput (formatted-row "day-perception" "call-count-matches-actions" true (assert-call-count-matches-actions "day-perception")) rows
-  set rows lput (formatted-row "day-perception" "all-individuals-day-perception-between-zero-and-one" true (assert-all-individuals-day-perception-between-zero-and-one)) rows
-  set rows lput (formatted-row "day-perception" "adults-more-day-perceptive-than-younger-individuals" true (assert-adults-more-day-perceptive-than-younger-individuals)) rows
+  add-to-runtime-log "day-perception" "call-count-within-decisions" true (assert-call-count-within-decisions "day-perception")
+  add-to-runtime-log "day-perception" "call-count-matches-actions" true (assert-call-count-matches-actions "day-perception")
+  add-to-runtime-log "day-perception" "all-individuals-day-perception-between-zero-and-one" true (assert-all-individuals-day-perception-between-zero-and-one)
+  add-to-runtime-log "day-perception" "adults-more-day-perceptive-than-younger-individuals" true (assert-adults-more-day-perceptive-than-younger-individuals)
 
   ; ---------- NIGHT-PERCEPTION ----------
-  set rows lput (formatted-row "night-perception" "call-count-within-decisions" true (assert-call-count-within-decisions "night-perception")) rows
-  set rows lput (formatted-row "night-perception" "call-count-matches-actions" true (assert-call-count-matches-actions "night-perception")) rows
-  set rows lput (formatted-row "night-perception" "all-agents-night-perception-between-zero-and-one" true (assert-all-agents-night-perception-between-zero-and-one)) rows
-  set rows lput (formatted-row "night-perception" "adults-more-night-perceptive-than-younger-individuals" true (assert-adults-more-night-perceptive-than-younger-individuals)) rows
+  add-to-runtime-log "night-perception" "call-count-within-decisions" true (assert-call-count-within-decisions "night-perception")
+  add-to-runtime-log "night-perception" "call-count-matches-actions" true (assert-call-count-matches-actions "night-perception")
+  add-to-runtime-log "night-perception" "all-agents-night-perception-between-zero-and-one" true (assert-all-agents-night-perception-between-zero-and-one)
+  add-to-runtime-log "night-perception" "adults-more-night-perceptive-than-younger-individuals" true (assert-adults-more-night-perceptive-than-younger-individuals)
 
   ; ---------- CONCEPTION-CHANCE ----------
-  set rows lput (formatted-row "conception-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "conception-chance")) rows
-  set rows lput (formatted-row "conception-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "conception-chance")) rows
-  set rows lput (formatted-row "conception-chance" "all-individuals-conception-chance-between-zero-and-one" true (assert-all-individuals-conception-chance-between-zero-and-one)) rows
-  set rows lput (formatted-row "conception-chance" "adults-higher-conception-chance-than-non-adults" true (assert-adults-higher-conception-chance-than-non-adults)) rows
-  set rows lput (formatted-row "conception-chance" "adults-with-offspring-non-zero-conception-chance" true (assert-adults-with-offspring-non-zero-conception-chance)) rows
+  add-to-runtime-log "conception-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "conception-chance")
+  add-to-runtime-log "conception-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "conception-chance")
+  add-to-runtime-log "conception-chance" "all-individuals-conception-chance-between-zero-and-one" true (assert-all-individuals-conception-chance-between-zero-and-one)
+  add-to-runtime-log "conception-chance" "adults-higher-conception-chance-than-non-adults" true (assert-adults-higher-conception-chance-than-non-adults)
+  add-to-runtime-log "conception-chance" "adults-with-offspring-non-zero-conception-chance" true (assert-adults-with-offspring-non-zero-conception-chance)
 
   ; ---------- BITE-CAPACITY ----------
-  set rows lput (formatted-row "bite-capacity" "call-count-within-decisions" true (assert-call-count-within-decisions "bite-capacity")) rows
-  set rows lput (formatted-row "bite-capacity" "call-count-matches-actions" true (assert-call-count-matches-actions "bite-capacity")) rows
-  set rows lput (formatted-row "bite-capacity" "all-individuals-bite-capacity-between-zero-and-one" true (assert-all-individuals-bite-capacity-between-zero-and-one)) rows
-  set rows lput (formatted-row "bite-capacity" "juveniles-and-adults-non-zero-bite-capacity" true (assert-juveniles-and-adults-non-zero-bite-capacity)) rows
+  add-to-runtime-log "bite-capacity" "call-count-within-decisions" true (assert-call-count-within-decisions "bite-capacity")
+  add-to-runtime-log "bite-capacity" "call-count-matches-actions" true (assert-call-count-matches-actions "bite-capacity")
+  add-to-runtime-log "bite-capacity" "all-individuals-bite-capacity-between-zero-and-one" true (assert-all-individuals-bite-capacity-between-zero-and-one)
+  add-to-runtime-log "bite-capacity" "juveniles-and-adults-non-zero-bite-capacity" true (assert-juveniles-and-adults-non-zero-bite-capacity)
 
   ; ---------- MUTATION-CHANCE ----------
-  set rows lput (formatted-row "mutation-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "mutation-chance")) rows
-  set rows lput (formatted-row "mutation-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "mutation-chance")) rows
-  set rows lput (formatted-row "mutation-chance" "all-individuals-mutation-chance-between-zero-and-one" true (assert-all-individuals-mutation-chance-between-zero-and-one)) rows
+  add-to-runtime-log "mutation-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "mutation-chance")
+  add-to-runtime-log "mutation-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "mutation-chance")
+  add-to-runtime-log "mutation-chance" "all-individuals-mutation-chance-between-zero-and-one" true (assert-all-individuals-mutation-chance-between-zero-and-one)
 
   ; ---------- SEX-RATIO ----------
-  set rows lput (formatted-row "sex-ratio" "call-count-within-decisions" true (assert-call-count-within-decisions "sex-ratio")) rows
-  set rows lput (formatted-row "sex-ratio" "call-count-matches-actions" true (assert-call-count-matches-actions "sex-ratio")) rows
-  set rows lput (formatted-row "sex-ratio" "all-individuals-sex-ratio-preference-between-zero-and-one" true (assert-all-individuals-sex-ratio-preference-between-zero-and-one)) rows
-  set rows lput (formatted-row "sex-ratio" "there-some-female-individuals" true (assert-there-some-female-individuals)) rows
-  set rows lput (formatted-row "sex-ratio" "there-some-male-individuals" true (assert-there-some-male-individuals)) rows
+  add-to-runtime-log "sex-ratio" "call-count-within-decisions" true (assert-call-count-within-decisions "sex-ratio")
+  add-to-runtime-log "sex-ratio" "call-count-matches-actions" true (assert-call-count-matches-actions "sex-ratio")
+  add-to-runtime-log "sex-ratio" "all-individuals-sex-ratio-preference-between-zero-and-one" true (assert-all-individuals-sex-ratio-preference-between-zero-and-one)
+  add-to-runtime-log "sex-ratio" "there-some-female-individuals" true (assert-there-some-female-individuals)
+  add-to-runtime-log "sex-ratio" "there-some-male-individuals" true (assert-there-some-male-individuals)
 
   ; ---------- LITTER-SIZE ----------
-  set rows lput (formatted-row "litter-size" "call-count-within-decisions" true (assert-call-count-within-decisions "litter-size")) rows
-  set rows lput (formatted-row "litter-size" "call-count-matches-actions" true (assert-call-count-matches-actions "litter-size")) rows
-  set rows lput (formatted-row "litter-size" "all-individuals-litter-size-index-between-zero-and-one" true (assert-all-individuals-litter-size-index-between-zero-and-one)) rows
-
-  report rows
+  add-to-runtime-log "litter-size" "call-count-within-decisions" true (assert-call-count-within-decisions "litter-size")
+  add-to-runtime-log "litter-size" "call-count-matches-actions" true (assert-call-count-matches-actions "litter-size")
+  add-to-runtime-log "litter-size" "all-individuals-litter-size-index-between-zero-and-one" true (assert-all-individuals-litter-size-index-between-zero-and-one)
 end
 
-to-report run-runtime-verification-movement-and-signaling
-  let rows []
+to run-runtime-verification-movement-and-signaling
+  set code-location "run-runtime-verification-movement-and-signaling"
 
   ; ---------- MOVE-TOWARD ----------
-  set rows lput (formatted-row "move-toward" "calls-to-move-toward-less-than-or-equal-to-number-decisions" true (assert-calls-to-move-toward-less-than-or-equal-to-number-decisions)) rows
-  set rows lput (formatted-row "move-toward" "call-count-matches-actions" true (assert-call-count-matches-actions "move-toward")) rows
+  add-to-runtime-log "move-toward" "calls-to-move-toward-less-than-or-equal-to-number-decisions" true (assert-calls-to-move-toward-less-than-or-equal-to-number-decisions)
+  add-to-runtime-log "move-toward" "call-count-matches-actions" true (assert-call-count-matches-actions "move-toward")
 
   ; ---------- TURN-RIGHT ----------
-  set rows lput (formatted-row "turn-right" "call-count-within-decisions" true (assert-call-count-within-decisions "turn-right")) rows
-  set rows lput (formatted-row "turn-right" "call-count-matches-actions" true (assert-call-count-matches-actions "turn-right")) rows
+  add-to-runtime-log "turn-right" "call-count-within-decisions" true (assert-call-count-within-decisions "turn-right")
+  add-to-runtime-log "turn-right" "call-count-matches-actions" true (assert-call-count-matches-actions "turn-right")
 
   ; ---------- GO-FORWARD ----------
-  set rows lput (formatted-row "go-forward" "call-count-within-decisions" true (assert-call-count-within-decisions "go-forward")) rows
-  set rows lput (formatted-row "go-forward" "call-count-matches-actions" true (assert-call-count-matches-actions "go-forward")) rows
-  set rows lput (formatted-row "go-forward" "gestatees-not-move-forward" true (assert-gestatees-not-move-forward)) rows
-  set rows lput (formatted-row "go-forward" "individuals-travel-more-as-they-get-older" true (assert-individuals-travel-more-as-they-get-older)) rows
-  set rows lput (formatted-row "go-forward" "individuals-traveled-forward-travel-distance-greater-than-0" true (assert-individuals-traveled-forward-travel-distance-greater-than-0)) rows
+  add-to-runtime-log "go-forward" "call-count-within-decisions" true (assert-call-count-within-decisions "go-forward")
+  add-to-runtime-log "go-forward" "call-count-matches-actions" true (assert-call-count-matches-actions "go-forward")
+  add-to-runtime-log "go-forward" "gestatees-not-move-forward" true (assert-gestatees-not-move-forward)
+  add-to-runtime-log "go-forward" "individuals-travel-more-as-they-get-older" true (assert-individuals-travel-more-as-they-get-older)
+  add-to-runtime-log "go-forward" "individuals-traveled-forward-travel-distance-greater-than-0" true (assert-individuals-traveled-forward-travel-distance-greater-than-0)
 
   ; ---------- HIDE ----------
-  set rows lput (formatted-row "hide" "call-count-within-decisions" true (assert-call-count-within-decisions "hide")) rows
-  set rows lput (formatted-row "hide" "call-count-matches-actions" true (assert-call-count-matches-actions "hide")) rows
-  set rows lput (formatted-row "hide" "individuals-hidden-not-seen-by-others" true (assert-individuals-hidden-not-seen-by-others)) rows
+  add-to-runtime-log "hide" "call-count-within-decisions" true (assert-call-count-within-decisions "hide")
+  add-to-runtime-log "hide" "call-count-matches-actions" true (assert-call-count-matches-actions "hide")
+  add-to-runtime-log "hide" "individuals-hidden-not-seen-by-others" true (assert-individuals-hidden-not-seen-by-others)
 
   ; ---------- REST ----------
-  set rows lput (formatted-row "rest" "call-count-within-decisions" true (assert-call-count-within-decisions "rest")) rows
-  set rows lput (formatted-row "rest" "call-count-matches-actions" true (assert-call-count-matches-actions "rest")) rows
-  set rows lput (formatted-row "rest" "no-one-resting-and-performing-actions-only-done-when-not-resting" true (assert-no-one-resting-and-performing-actions-only-done-when-not-resting)) rows
+  add-to-runtime-log "rest" "call-count-within-decisions" true (assert-call-count-within-decisions "rest")
+  add-to-runtime-log "rest" "call-count-matches-actions" true (assert-call-count-matches-actions "rest")
+  add-to-runtime-log "rest" "no-one-resting-and-performing-actions-only-done-when-not-resting" true (assert-no-one-resting-and-performing-actions-only-done-when-not-resting)
 
   ; ---------- SIGNALING ----------
-  set rows lput (formatted-row "yellow-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "yellow-signal")) rows
-  set rows lput (formatted-row "yellow-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "yellow-signal")) rows
-  set rows lput (formatted-row "red-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "red-signal")) rows
-  set rows lput (formatted-row "red-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "red-signal")) rows
-  set rows lput (formatted-row "blue-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "blue-signal")) rows
-  set rows lput (formatted-row "blue-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "blue-signal")) rows
-  set rows lput (formatted-row "yellow-signal" "all-individuals-yellow-chance-between-zero-and-one" true (assert-all-individuals-yellow-chance-between-zero-and-one)) rows
-  set rows lput (formatted-row "red-signal" "all-individuals-red-chance-between-zero-and-one" true (assert-all-individuals-red-chance-between-zero-and-one)) rows
-  set rows lput (formatted-row "blue-signal" "all-individuals-blue-chance-between-zero-and-one" true (assert-all-individuals-blue-chance-between-zero-and-one)) rows
-
-  report rows
+  add-to-runtime-log "yellow-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "yellow-signal")
+  add-to-runtime-log "yellow-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "yellow-signal")
+  add-to-runtime-log "red-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "red-signal")
+  add-to-runtime-log "red-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "red-signal")
+  add-to-runtime-log "blue-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "blue-signal")
+  add-to-runtime-log "blue-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "blue-signal")
+  add-to-runtime-log "yellow-signal" "all-individuals-yellow-chance-between-zero-and-one" true (assert-all-individuals-yellow-chance-between-zero-and-one)
+  add-to-runtime-log "red-signal" "all-individuals-red-chance-between-zero-and-one" true (assert-all-individuals-red-chance-between-zero-and-one)
+  add-to-runtime-log "blue-signal" "all-individuals-blue-chance-between-zero-and-one" true (assert-all-individuals-blue-chance-between-zero-and-one)
 end
 
-to-report run-runtime-verification-life-history
-  let rows []
+to run-runtime-verification-life-history
+  set code-location "run-runtime-verification-life-history"
 
   ; ---------- CHECK-INFANCY ----------
-  set rows lput (formatted-row "check-infancy" "call-count-within-decisions" true (assert-call-count-within-decisions "check-infancy")) rows
-  set rows lput (formatted-row "check-infancy" "call-count-matches-actions" true (assert-call-count-matches-actions "check-infancy")) rows
-  set rows lput (formatted-row "check-infancy" "all-individuals-infancy-chance-between-zero-and-one" true (assert-all-individuals-infancy-chance-between-zero-and-one)) rows
-  set rows lput (formatted-row "check-infancy" "other-individuals-higher-infancy-chance-than-gestatees" true (assert-other-individuals-higher-infancy-chance-than-gestatees)) rows
-  set rows lput (formatted-row "check-infancy" "infants-not-check-infancy" true (assert-infants-not-check-infancy)) rows
-  set rows lput (formatted-row "check-infancy" "juveniles-not-check-infancy" true (assert-juveniles-not-check-infancy)) rows
-  set rows lput (formatted-row "check-infancy" "adults-not-check-infancy" true (assert-adults-not-check-infancy)) rows
+  add-to-runtime-log "check-infancy" "call-count-within-decisions" true (assert-call-count-within-decisions "check-infancy")
+  add-to-runtime-log "check-infancy" "call-count-matches-actions" true (assert-call-count-matches-actions "check-infancy")
+  add-to-runtime-log "check-infancy" "all-individuals-infancy-chance-between-zero-and-one" true (assert-all-individuals-infancy-chance-between-zero-and-one)
+  add-to-runtime-log "check-infancy" "other-individuals-higher-infancy-chance-than-gestatees" true (assert-other-individuals-higher-infancy-chance-than-gestatees)
+  add-to-runtime-log "check-infancy" "infants-not-check-infancy" true (assert-infants-not-check-infancy)
+  add-to-runtime-log "check-infancy" "juveniles-not-check-infancy" true (assert-juveniles-not-check-infancy)
+  add-to-runtime-log "check-infancy" "adults-not-check-infancy" true (assert-adults-not-check-infancy)
 
   ; ---------- CHECK-BIRTH ----------
-  set rows lput (formatted-row "check-birth" "call-count-within-decisions" true (assert-call-count-within-decisions "check-birth")) rows
-  set rows lput (formatted-row "check-birth" "call-count-matches-actions" true (assert-call-count-matches-actions "check-birth")) rows
-  set rows lput (formatted-row "check-birth" "all-individuals-birthing-chance-between-zero-and-one" true (assert-all-individuals-birthing-chance-between-zero-and-one)) rows
-  set rows lput (formatted-row "check-birth" "pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals" true (assert-pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals)) rows
-  set rows lput (formatted-row "check-birth" "there-at-least-one-pregnant-individual" true (assert-there-at-least-one-pregnant-individual)) rows
-  set rows lput (formatted-row "check-birth" "infants-not-check-birth" true (assert-infants-not-check-birth)) rows
-  set rows lput (formatted-row "check-birth" "juveniles-not-check-birth" true (assert-juveniles-not-check-birth)) rows
-  set rows lput (formatted-row "check-birth" "adult-males-not-check-birth" true (assert-adult-males-not-check-birth)) rows
+  add-to-runtime-log "check-birth" "call-count-within-decisions" true (assert-call-count-within-decisions "check-birth")
+  add-to-runtime-log "check-birth" "call-count-matches-actions" true (assert-call-count-matches-actions "check-birth")
+  add-to-runtime-log "check-birth" "all-individuals-birthing-chance-between-zero-and-one" true (assert-all-individuals-birthing-chance-between-zero-and-one)
+  add-to-runtime-log "check-birth" "pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals" true (assert-pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals)
+  add-to-runtime-log "check-birth" "there-at-least-one-pregnant-individual" true (assert-there-at-least-one-pregnant-individual)
+  add-to-runtime-log "check-birth" "infants-not-check-birth" true (assert-infants-not-check-birth)
+  add-to-runtime-log "check-birth" "juveniles-not-check-birth" true (assert-juveniles-not-check-birth)
+  add-to-runtime-log "check-birth" "adult-males-not-check-birth" true (assert-adult-males-not-check-birth)
 
   ; ---------- GIVE-BIRTH ----------
-  set rows lput (formatted-row "give-birth" "calls-to-give-birth-equal-to-calls-to-update-to-infant" true (assert-calls-to-give-birth-equal-to-calls-to-update-to-infant)) rows
-  set rows lput (formatted-row "check-birth" "not-any-individuals-not-adult-females-and-give-birth" true (assert-not-any-individuals-not-adult-females-and-give-birth)) rows
+  add-to-runtime-log "give-birth" "calls-to-give-birth-equal-to-calls-to-update-to-infant" true (assert-calls-to-give-birth-equal-to-calls-to-update-to-infant)
+  add-to-runtime-log "check-birth" "not-any-individuals-not-adult-females-and-give-birth" true (assert-not-any-individuals-not-adult-females-and-give-birth)
 
   ; ---------- UPDATE-TO-INFANT ----------
-  set rows lput (formatted-row "update-to-infant" "there-at-least-one-infant" true (assert-there-at-least-one-infant)) rows
-  set rows lput (formatted-row "update-to-infant" "infants-timestamp-for-infancy" true (assert-infants-timestamp-for-infancy)) rows
-  set rows lput (formatted-row "update-to-infant" "individuals-signal-when-they-turned-from-gestatee-to-infant" true (assert-individuals-signal-when-they-turned-from-gestatee-to-infant)) rows
+  add-to-runtime-log "update-to-infant" "there-at-least-one-infant" true (assert-there-at-least-one-infant)
+  add-to-runtime-log "update-to-infant" "infants-timestamp-for-infancy" true (assert-infants-timestamp-for-infancy)
+  add-to-runtime-log "update-to-infant" "individuals-signal-when-they-turned-from-gestatee-to-infant" true (assert-individuals-signal-when-they-turned-from-gestatee-to-infant)
 
   ; ---------- CHECK-JUVENILITY ----------
-  set rows lput (formatted-row "check-juvenility" "call-count-within-decisions" true (assert-call-count-within-decisions "check-juvenility")) rows
-  set rows lput (formatted-row "check-juvenility" "call-count-matches-actions" true (assert-call-count-matches-actions "check-juvenility")) rows
-  set rows lput (formatted-row "check-juvenility" "individuals-juvenility-chance-between-zero-and-one" true (assert-individuals-juvenility-chance-between-zero-and-one)) rows
-  set rows lput (formatted-row "check-juvenility" "adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees" true (assert-adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees)) rows
-  set rows lput (formatted-row "check-juvenility" "juveniles-not-check-juvenility" true (assert-juveniles-not-check-juvenility)) rows
-  set rows lput (formatted-row "check-juvenility" "adults-not-check-juvenility" true (assert-adults-not-check-juvenility)) rows
+  add-to-runtime-log "check-juvenility" "call-count-within-decisions" true (assert-call-count-within-decisions "check-juvenility")
+  add-to-runtime-log "check-juvenility" "call-count-matches-actions" true (assert-call-count-matches-actions "check-juvenility")
+  add-to-runtime-log "check-juvenility" "individuals-juvenility-chance-between-zero-and-one" true (assert-individuals-juvenility-chance-between-zero-and-one)
+  add-to-runtime-log "check-juvenility" "adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees" true (assert-adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees)
+  add-to-runtime-log "check-juvenility" "juveniles-not-check-juvenility" true (assert-juveniles-not-check-juvenility)
+  add-to-runtime-log "check-juvenility" "adults-not-check-juvenility" true (assert-adults-not-check-juvenility)
 
   ; ---------- CHECK-WEANING ----------
-  set rows lput (formatted-row "check-weaning" "call-count-within-decisions" true (assert-call-count-within-decisions "check-weaning")) rows
-  set rows lput (formatted-row "check-weaning" "call-count-matches-actions" true (assert-call-count-matches-actions "check-weaning")) rows
-  set rows lput (formatted-row "check-weaning" "there-at-least-one-lactating-female" true (assert-there-at-least-one-lactating-female)) rows
-  set rows lput (formatted-row "check-weaning" "all-individuals-weaning-chance-between-zero-and-one" true (assert-all-individuals-weaning-chance-between-zero-and-one)) rows
-  set rows lput (formatted-row "check-weaning" "there-no-gestatees-with-lactating-mother" true (assert-there-no-gestatees-with-lactating-mother)) rows
-  set rows lput (formatted-row "check-weaning" "all-mothers-infants-lactating" true (assert-all-mothers-infants-lactating)) rows
-  set rows lput (formatted-row "check-weaning" "there-no-gestatees-with-mothers-not-pregnant" true (assert-there-no-gestatees-with-mothers-not-pregnant)) rows
-  set rows lput (formatted-row "check-weaning" "only-adult-females-lactating" true (assert-only-adult-females-lactating)) rows
-  set rows lput (formatted-row "check-weaning" "lactating-individuals-higher-weaning-chance-than-non-lactating-agents" true (assert-lactating-individuals-higher-weaning-chance-than-non-lactating-agents)) rows
-  set rows lput (formatted-row "check-weaning" "individuals-not-lactating-not-check-weaning" true (assert-individuals-not-lactating-not-check-weaning)) rows
-  set rows lput (formatted-row "check-weaning" "infants-not-check-weaning" true (assert-infants-not-check-weaning)) rows
-  set rows lput (formatted-row "check-weaning" "juveniles-not-check-weaning" true (assert-juveniles-not-check-weaning)) rows
-  set rows lput (formatted-row "check-weaning" "adult-males-not-check-weaning" true (assert-adult-males-not-check-weaning)) rows
+  add-to-runtime-log "check-weaning" "call-count-within-decisions" true (assert-call-count-within-decisions "check-weaning")
+  add-to-runtime-log "check-weaning" "call-count-matches-actions" true (assert-call-count-matches-actions "check-weaning")
+  add-to-runtime-log "check-weaning" "there-at-least-one-lactating-female" true (assert-there-at-least-one-lactating-female)
+  add-to-runtime-log "check-weaning" "all-individuals-weaning-chance-between-zero-and-one" true (assert-all-individuals-weaning-chance-between-zero-and-one)
+  add-to-runtime-log "check-weaning" "there-no-gestatees-with-lactating-mother" true (assert-there-no-gestatees-with-lactating-mother)
+  add-to-runtime-log "check-weaning" "all-mothers-infants-lactating" true (assert-all-mothers-infants-lactating)
+  add-to-runtime-log "check-weaning" "there-no-gestatees-with-mothers-not-pregnant" true (assert-there-no-gestatees-with-mothers-not-pregnant)
+  add-to-runtime-log "check-weaning" "only-adult-females-lactating" true (assert-only-adult-females-lactating)
+  add-to-runtime-log "check-weaning" "lactating-individuals-higher-weaning-chance-than-non-lactating-agents" true (assert-lactating-individuals-higher-weaning-chance-than-non-lactating-agents)
+  add-to-runtime-log "check-weaning" "individuals-not-lactating-not-check-weaning" true (assert-individuals-not-lactating-not-check-weaning)
+  add-to-runtime-log "check-weaning" "infants-not-check-weaning" true (assert-infants-not-check-weaning)
+  add-to-runtime-log "check-weaning" "juveniles-not-check-weaning" true (assert-juveniles-not-check-weaning)
+  add-to-runtime-log "check-weaning" "adult-males-not-check-weaning" true (assert-adult-males-not-check-weaning)
 
   ; ---------- WEAN-OFFSPRING ----------
-  set rows lput (formatted-row "wean-offspring" "calls-to-wean-offspring-equal-to-call-to-update-to-juvenile" true (assert-calls-to-wean-offspring-equal-to-call-to-update-to-juvenile)) rows
+  add-to-runtime-log "wean-offspring" "calls-to-wean-offspring-equal-to-call-to-update-to-juvenile" true (assert-calls-to-wean-offspring-equal-to-call-to-update-to-juvenile)
 
   ; ---------- UPDATE-TO-JUVENILE ----------
-  set rows lput (formatted-row "update-to-juvenile" "there-at-least-one-juvenile" true (assert-there-at-least-one-juvenile)) rows
-  set rows lput (formatted-row "update-to-juvenile" "juveniles-timestamp-for-juvenility" true (assert-juveniles-timestamp-for-juvenility)) rows
-  set rows lput (formatted-row "update-to-juvenile" "individuals-signal-when-they-turned-from-infant-to-juvenile" true (assert-individuals-signal-when-they-turned-from-infant-to-juvenile)) rows
+  add-to-runtime-log "update-to-juvenile" "there-at-least-one-juvenile" true (assert-there-at-least-one-juvenile)
+  add-to-runtime-log "update-to-juvenile" "juveniles-timestamp-for-juvenility" true (assert-juveniles-timestamp-for-juvenility)
+  add-to-runtime-log "update-to-juvenile" "individuals-signal-when-they-turned-from-infant-to-juvenile" true (assert-individuals-signal-when-they-turned-from-infant-to-juvenile)
 
   ; ---------- CHECK-ADULTHODD ----------
-  set rows lput (formatted-row "check-adulthood" "call-count-within-decisions" true (assert-call-count-within-decisions "check-adulthood")) rows
-  set rows lput (formatted-row "check-adulthood" "call-count-matches-actions" true (assert-call-count-matches-actions "check-adulthood")) rows
-  set rows lput (formatted-row "check-adulthood" "all-individuals-adulthood-chance-between-zero-and-one" true (assert-all-individuals-adulthood-chance-between-zero-and-one)) rows
-  set rows lput (formatted-row "check-adulthood" "adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees" true (assert-adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees)) rows
-  set rows lput (formatted-row "check-adulthood" "all-individuals-older-than-juvenile-not-check-adulthood" true (assert-all-individuals-older-than-juvenile-not-check-adulthood)) rows
+  add-to-runtime-log "check-adulthood" "call-count-within-decisions" true (assert-call-count-within-decisions "check-adulthood")
+  add-to-runtime-log "check-adulthood" "call-count-matches-actions" true (assert-call-count-matches-actions "check-adulthood")
+  add-to-runtime-log "check-adulthood" "all-individuals-adulthood-chance-between-zero-and-one" true (assert-all-individuals-adulthood-chance-between-zero-and-one)
+  add-to-runtime-log "check-adulthood" "adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees" true (assert-adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees)
+  add-to-runtime-log "check-adulthood" "all-individuals-older-than-juvenile-not-check-adulthood" true (assert-all-individuals-older-than-juvenile-not-check-adulthood)
 
   ; ---------- UPDATE-TO-ADULT ----------
-  set rows lput (formatted-row "update-to-adult" "there-at-least-one-adult" true (assert-there-at-least-one-adult)) rows
-  set rows lput (formatted-row "update-to-adult" "all-adult-females-one-fertility-options" true (assert-all-adult-females-one-fertility-options)) rows
-  set rows lput (formatted-row "update-to-adult" "there-no-individuals-fertility-status-not-adult-females" true (assert-there-no-individuals-fertility-status-not-adult-females)) rows
-  set rows lput (formatted-row "update-to-adult" "only-adult-females-can-cycling" true (assert-only-adult-females-can-cycling)) rows
-  set rows lput (formatted-row "update-to-adult" "cycling-females-not-any-infants" true (assert-cycling-females-not-any-infants)) rows
-  set rows lput (formatted-row "update-to-adult" "cycling-females-not-any-gestatees" true (assert-cycling-females-not-any-gestatees)) rows
-  set rows lput (formatted-row "update-to-adult" "adults-timestamp-for-adulthood" true (assert-adults-timestamp-for-adulthood)) rows
-  set rows lput (formatted-row "update-to-adult" "individuals-signal-when-they-turned-from-juvenile-to-adult" true (assert-individuals-signal-when-they-turned-from-juvenile-to-adult)) rows
-  set rows lput (formatted-row "update-to-adult" "only-adults-non-zero-values-for-adult-tracking-variables" true (assert-only-adults-non-zero-values-for-adult-tracking-variables)) rows
-
-  report rows
+  add-to-runtime-log "update-to-adult" "there-at-least-one-adult" true (assert-there-at-least-one-adult)
+  add-to-runtime-log "update-to-adult" "all-adult-females-one-fertility-options" true (assert-all-adult-females-one-fertility-options)
+  add-to-runtime-log "update-to-adult" "there-no-individuals-fertility-status-not-adult-females" true (assert-there-no-individuals-fertility-status-not-adult-females)
+  add-to-runtime-log "update-to-adult" "only-adult-females-can-cycling" true (assert-only-adult-females-can-cycling)
+  add-to-runtime-log "update-to-adult" "cycling-females-not-any-infants" true (assert-cycling-females-not-any-infants)
+  add-to-runtime-log "update-to-adult" "cycling-females-not-any-gestatees" true (assert-cycling-females-not-any-gestatees)
+  add-to-runtime-log "update-to-adult" "adults-timestamp-for-adulthood" true (assert-adults-timestamp-for-adulthood)
+  add-to-runtime-log "update-to-adult" "individuals-signal-when-they-turned-from-juvenile-to-adult" true (assert-individuals-signal-when-they-turned-from-juvenile-to-adult)
+  add-to-runtime-log "update-to-adult" "only-adults-non-zero-values-for-adult-tracking-variables" true (assert-only-adults-non-zero-values-for-adult-tracking-variables)
 end
 
-to-report run-runtime-verification-resource-sharing
-  let rows []
+to run-runtime-verification-resource-sharing
+  set code-location "run-runtime-verification-resource-sharing"
 
   ; ---------- SUPPLY-TO ----------
-  set rows lput (formatted-row "supply-to" "call-count-within-decisions" true (assert-call-count-within-decisions "supply-to")) rows
-  set rows lput (formatted-row "supply-to" "call-count-matches-actions" true (assert-call-count-matches-actions "supply-to")) rows
-  set rows lput (formatted-row "supply-to" "individuals-not-pregnant-or-lactating-not-supply-to-other-agents" true (assert-individuals-not-pregnant-or-lactating-not-supply-to-other-agents)) rows
-  set rows lput (formatted-row "supply-to" "infants-not-supply-to" true (assert-infants-not-supply-to)) rows
-  set rows lput (formatted-row "supply-to" "juveniles-not-supply-to" true (assert-juveniles-not-supply-to)) rows
-  set rows lput (formatted-row "supply-to" "adult-males-not-supply-to" true (assert-adult-males-not-supply-to)) rows
+  add-to-runtime-log "supply-to" "call-count-within-decisions" true (assert-call-count-within-decisions "supply-to")
+  add-to-runtime-log "supply-to" "call-count-matches-actions" true (assert-call-count-matches-actions "supply-to")
+  add-to-runtime-log "supply-to" "individuals-not-pregnant-or-lactating-not-supply-to-other-agents" true (assert-individuals-not-pregnant-or-lactating-not-supply-to-other-agents)
+  add-to-runtime-log "supply-to" "infants-not-supply-to" true (assert-infants-not-supply-to)
+  add-to-runtime-log "supply-to" "juveniles-not-supply-to" true (assert-juveniles-not-supply-to)
+  add-to-runtime-log "supply-to" "adult-males-not-supply-to" true (assert-adult-males-not-supply-to)
 
   ; ---------- DEMAND-FROM ----------
-  set rows lput (formatted-row "demand-from" "call-count-within-decisions" true (assert-call-count-within-decisions "demand-from")) rows
-  set rows lput (formatted-row "demand-from" "call-count-matches-actions" true (assert-call-count-matches-actions "demand-from")) rows
-  set rows lput (formatted-row "demand-from" "individuals-not-gestatee-or-infant-not-demand-from-other-individuals" true (assert-individuals-not-gestatee-or-infant-not-demand-from-other-individuals)) rows
-  set rows lput (formatted-row "demand-from" "juveniles-not-demand-from" true (assert-juveniles-not-demand-from)) rows
-  set rows lput (formatted-row "demand-from" "adults-not-demand-from" true (assert-adults-not-demand-from)) rows
+  add-to-runtime-log "demand-from" "call-count-within-decisions" true (assert-call-count-within-decisions "demand-from")
+  add-to-runtime-log "demand-from" "call-count-matches-actions" true (assert-call-count-matches-actions "demand-from")
+  add-to-runtime-log "demand-from" "individuals-not-gestatee-or-infant-not-demand-from-other-individuals" true (assert-individuals-not-gestatee-or-infant-not-demand-from-other-individuals)
+  add-to-runtime-log "demand-from" "juveniles-not-demand-from" true (assert-juveniles-not-demand-from)
+  add-to-runtime-log "demand-from" "adults-not-demand-from" true (assert-adults-not-demand-from)
 
   ; ---------- EAT ----------
-  set rows lput (formatted-row "eat" "call-count-within-decisions" true (assert-call-count-within-decisions "eat")) rows
-  set rows lput (formatted-row "eat" "call-count-matches-actions" true (assert-call-count-matches-actions "eat")) rows
-  set rows lput (formatted-row "eat" "all-individuals-positive-non-zero-energy-supply" true (assert-all-individuals-positive-non-zero-energy-supply)) rows
-  set rows lput (formatted-row "eat" "all-individuals-younger-than-juvenile-not-eat" true (assert-all-individuals-younger-than-juvenile-not-eat)) rows
-  set rows lput (formatted-row "eat" "individuals-gain-more-from-foraging-as-they-get-older" true (assert-individuals-gain-more-from-foraging-as-they-get-older)) rows
+  add-to-runtime-log "eat" "call-count-within-decisions" true (assert-call-count-within-decisions "eat")
+  add-to-runtime-log "eat" "call-count-matches-actions" true (assert-call-count-matches-actions "eat")
+  add-to-runtime-log "eat" "all-individuals-positive-non-zero-energy-supply" true (assert-all-individuals-positive-non-zero-energy-supply)
+  add-to-runtime-log "eat" "all-individuals-younger-than-juvenile-not-eat" true (assert-all-individuals-younger-than-juvenile-not-eat)
+  add-to-runtime-log "eat" "individuals-gain-more-from-foraging-as-they-get-older" true (assert-individuals-gain-more-from-foraging-as-they-get-older)
 
   ; ---------- RECEIVE-FROM ----------
-  set rows lput (formatted-row "receive-from" "call-count-matches-actions" true (assert-call-count-matches-actions "receive-from")) rows
-
-  report rows
+  add-to-runtime-log "receive-from" "call-count-matches-actions" true (assert-call-count-matches-actions "receive-from")
 end
 
-to-report run-runtime-verification-social-behavior
-  let rows []
+to run-runtime-verification-social-behavior
+  set code-location "run-runtime-verification-social-behavior"
 
   ; ---------- JOIN ----------
-  set rows lput (formatted-row "join" "call-count-within-decisions" true (assert-call-count-within-decisions "join")) rows
-  set rows lput (formatted-row "join" "call-count-matches-actions" true (assert-call-count-matches-actions "join")) rows
+  add-to-runtime-log "join" "call-count-within-decisions" true (assert-call-count-within-decisions "join")
+  add-to-runtime-log "join" "call-count-matches-actions" true (assert-call-count-matches-actions "join")
 
   ; ---------- LEAVE ----------
-  set rows lput (formatted-row "leave" "call-count-within-decisions" true (assert-call-count-within-decisions "leave")) rows
-  set rows lput (formatted-row "leave" "call-count-matches-actions" true (assert-call-count-matches-actions "leave")) rows
+  add-to-runtime-log "leave" "call-count-within-decisions" true (assert-call-count-within-decisions "leave")
+  add-to-runtime-log "leave" "call-count-matches-actions" true (assert-call-count-matches-actions "leave")
 
   ; ---------- RECRUIT ----------
-  set rows lput (formatted-row "recruit" "call-count-within-decisions" true (assert-call-count-within-decisions "recruit")) rows
-  set rows lput (formatted-row "recruit" "call-count-matches-actions" true (assert-call-count-matches-actions "recruit")) rows
+  add-to-runtime-log "recruit" "call-count-within-decisions" true (assert-call-count-within-decisions "recruit")
+  add-to-runtime-log "recruit" "call-count-matches-actions" true (assert-call-count-matches-actions "recruit")
 
   ; ---------- EXPEL ----------
-  set rows lput (formatted-row "expel" "call-count-within-decisions" true (assert-call-count-within-decisions "expel")) rows
-  set rows lput (formatted-row "expel" "call-count-matches-actions" true (assert-call-count-matches-actions "expel")) rows
+  add-to-runtime-log "expel" "call-count-within-decisions" true (assert-call-count-within-decisions "expel")
+  add-to-runtime-log "expel" "call-count-matches-actions" true (assert-call-count-matches-actions "expel")
 
   ; ---------- JOIN-GROUP ----------
-  set rows lput (formatted-row "join-group" "calls-to-join-group-less-than-or-equal-to-number-actions" true (assert-calls-to-join-group-less-than-or-equal-to-number-actions)) rows
-  set rows lput (formatted-row "join-group" "gestatees-not-join-groups" true (assert-gestatees-not-join-groups)) rows
+  add-to-runtime-log "join-group" "calls-to-join-group-less-than-or-equal-to-number-actions" true (assert-calls-to-join-group-less-than-or-equal-to-number-actions)
+  add-to-runtime-log "join-group" "gestatees-not-join-groups" true (assert-gestatees-not-join-groups)
 
   ; ---------- LEAVE-GROUP ----------
-  set rows lput (formatted-row "leave-group" "calls-to-leave-group-less-than-or-equal-to-number-actions" true (assert-calls-to-leave-group-less-than-or-equal-to-number-actions)) rows
-  set rows lput (formatted-row "leave-group" "gestatees-not-leave-groups" true (assert-gestatees-not-leave-groups)) rows
+  add-to-runtime-log "leave-group" "calls-to-leave-group-less-than-or-equal-to-number-actions" true (assert-calls-to-leave-group-less-than-or-equal-to-number-actions)
+  add-to-runtime-log "leave-group" "gestatees-not-leave-groups" true (assert-gestatees-not-leave-groups)
 
   ; ---------- PICK-UP ----------
-  set rows lput (formatted-row "pick-up" "call-count-within-decisions" true (assert-call-count-within-decisions "pick-up")) rows
-  set rows lput (formatted-row "pick-up" "call-count-matches-actions" true (assert-call-count-matches-actions "pick-up")) rows
-  set rows lput (formatted-row "pick-up" "gestatees-not-pick-up" true (assert-gestatees-not-pick-up)) rows
+  add-to-runtime-log "pick-up" "call-count-within-decisions" true (assert-call-count-within-decisions "pick-up")
+  add-to-runtime-log "pick-up" "call-count-matches-actions" true (assert-call-count-matches-actions "pick-up")
+  add-to-runtime-log "pick-up" "gestatees-not-pick-up" true (assert-gestatees-not-pick-up)
 
   ; ---------- PUT-DOWN ----------
-  set rows lput (formatted-row "put-down" "call-count-within-decisions" true (assert-call-count-within-decisions "put-down")) rows
-  set rows lput (formatted-row "put-down" "call-count-matches-actions" true (assert-call-count-matches-actions "put-down")) rows
-  set rows lput (formatted-row "put-down" "gestatees-not-put-down" true (assert-gestatees-not-put-down)) rows
+  add-to-runtime-log "put-down" "call-count-within-decisions" true (assert-call-count-within-decisions "put-down")
+  add-to-runtime-log "put-down" "call-count-matches-actions" true (assert-call-count-matches-actions "put-down")
+  add-to-runtime-log "put-down" "gestatees-not-put-down" true (assert-gestatees-not-put-down)
 
   ; ---------- CLING-TO ----------
-  set rows lput (formatted-row "cling-to" "call-count-within-decisions" true (assert-call-count-within-decisions "cling-to")) rows
-  set rows lput (formatted-row "cling-to" "call-count-matches-actions" true (assert-call-count-matches-actions "cling-to")) rows
-  set rows lput (formatted-row "cling-to" "gestatees-not-cling-to" true (assert-gestatees-not-cling-to)) rows
+  add-to-runtime-log "cling-to" "call-count-within-decisions" true (assert-call-count-within-decisions "cling-to")
+  add-to-runtime-log "cling-to" "call-count-matches-actions" true (assert-call-count-matches-actions "cling-to")
+  add-to-runtime-log "cling-to" "gestatees-not-cling-to" true (assert-gestatees-not-cling-to)
 
   ; ---------- SQUIRM-FROM ----------
-  set rows lput (formatted-row "squirm-from" "call-count-within-decisions" true (assert-call-count-within-decisions "squirm-from")) rows
-  set rows lput (formatted-row "squirm-from" "call-count-matches-actions" true (assert-call-count-matches-actions "squirm-from")) rows
-  set rows lput (formatted-row "squirm-from" "gestatees-not-squirm-from" true (assert-gestatees-not-squirm-from)) rows
+  add-to-runtime-log "squirm-from" "call-count-within-decisions" true (assert-call-count-within-decisions "squirm-from")
+  add-to-runtime-log "squirm-from" "call-count-matches-actions" true (assert-call-count-matches-actions "squirm-from")
+  add-to-runtime-log "squirm-from" "gestatees-not-squirm-from" true (assert-gestatees-not-squirm-from)
 
   ; ---------- CARRY ----------
-  set rows lput (formatted-row "carry" "call-count-matches-actions" true (assert-call-count-matches-actions "carry")) rows
-  set rows lput (formatted-row "carry" "pregnant-females-always-carry-gestatees" true (assert-pregnant-females-always-carry-gestatees)) rows
-  set rows lput (formatted-row "carry" "lactating-females-always-carry-infants" true (assert-lactating-females-always-carry-infants)) rows
-  set rows lput (formatted-row "carry" "all-infants-carried-by-someone" true (assert-all-infants-carried-by-someone)) rows
-  set rows lput (formatted-row "carry" "individuals-not-carrying-nobody-items" true (assert-individuals-not-carrying-nobody-items)) rows
-  set rows lput (formatted-row "carry" "not-any-individuals-in-multiple-carried-items-inventories" true (assert-not-any-individuals-in-multiple-carried-items-inventories)) rows
+  add-to-runtime-log "carry" "call-count-matches-actions" true (assert-call-count-matches-actions "carry")
+  add-to-runtime-log "carry" "pregnant-females-always-carry-gestatees" true (assert-pregnant-females-always-carry-gestatees)
+  add-to-runtime-log "carry" "lactating-females-always-carry-infants" true (assert-lactating-females-always-carry-infants)
+  add-to-runtime-log "carry" "all-infants-carried-by-someone" true (assert-all-infants-carried-by-someone)
+  add-to-runtime-log "carry" "individuals-not-carrying-nobody-items" true (assert-individuals-not-carrying-nobody-items)
+  add-to-runtime-log "carry" "not-any-individuals-in-multiple-carried-items-inventories" true (assert-not-any-individuals-in-multiple-carried-items-inventories)
 
   ; ---------- DROP ----------
-  set rows lput (formatted-row "drop" "adults-not-still-being-carried" true (assert-adults-not-still-being-carried)) rows
+  add-to-runtime-log "drop" "adults-not-still-being-carried" true (assert-adults-not-still-being-carried)
 
   ; ---------- ATTACK ----------
-  set rows lput (formatted-row "attack" "call-count-within-decisions" true (assert-call-count-within-decisions "attack")) rows
-  set rows lput (formatted-row "attack" "call-count-matches-actions" true (assert-call-count-matches-actions "attack")) rows
-  set rows lput (formatted-row "attack" "gestatees-not-attack" true (assert-gestatees-not-attack)) rows
+  add-to-runtime-log "attack" "call-count-within-decisions" true (assert-call-count-within-decisions "attack")
+  add-to-runtime-log "attack" "call-count-matches-actions" true (assert-call-count-matches-actions "attack")
+  add-to-runtime-log "attack" "gestatees-not-attack" true (assert-gestatees-not-attack)
 
   ; ---------- HARM ----------
-  set rows lput (formatted-row "harm" "calls-to-attack-greater-than-or-equal-to-calls-to-harm" true (assert-calls-to-attack-greater-than-or-equal-to-calls-to-harm)) rows
-  set rows lput (formatted-row "harm" "number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm" true (assert-number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm)) rows
+  add-to-runtime-log "harm" "calls-to-attack-greater-than-or-equal-to-calls-to-harm" true (assert-calls-to-attack-greater-than-or-equal-to-calls-to-harm)
+  add-to-runtime-log "harm" "number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm" true (assert-number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm)
 
   ; ---------- HELP ----------
-  set rows lput (formatted-row "help" "call-count-within-decisions" true (assert-call-count-within-decisions "help")) rows
-  set rows lput (formatted-row "help" "call-count-matches-actions" true (assert-call-count-matches-actions "help")) rows
-  set rows lput (formatted-row "help" "gestatees-not-help" true (assert-gestatees-not-help)) rows
+  add-to-runtime-log "help" "call-count-within-decisions" true (assert-call-count-within-decisions "help")
+  add-to-runtime-log "help" "call-count-matches-actions" true (assert-call-count-matches-actions "help")
+  add-to-runtime-log "help" "gestatees-not-help" true (assert-gestatees-not-help)
 
   ; ---------- AID ----------
-  set rows lput (formatted-row "aid" "calls-to-help-greater-than-or-equal-to-calls-to-aid" true (assert-calls-to-help-greater-than-or-equal-to-calls-to-aid)) rows
-  set rows lput (formatted-row "aid" "number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid" true (assert-number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid)) rows
+  add-to-runtime-log "aid" "calls-to-help-greater-than-or-equal-to-calls-to-aid" true (assert-calls-to-help-greater-than-or-equal-to-calls-to-aid)
+  add-to-runtime-log "aid" "number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid" true (assert-number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid)
 
   ; ---------- MATE-WITH ----------
-  set rows lput (formatted-row "mate-with" "call-count-within-decisions" true (assert-call-count-within-decisions "mate-with")) rows
-  set rows lput (formatted-row "mate-with" "call-count-matches-actions" true (assert-call-count-matches-actions "mate-with")) rows
-  set rows lput (formatted-row "mate-with" "calls-to-mate-with-non-zero-if-individual-born-timestep" true (assert-calls-to-mate-with-non-zero-if-individual-born-timestep)) rows
-
-  report rows
+  add-to-runtime-log "mate-with" "call-count-within-decisions" true (assert-call-count-within-decisions "mate-with")
+  add-to-runtime-log "mate-with" "call-count-matches-actions" true (assert-call-count-matches-actions "mate-with")
+  add-to-runtime-log "mate-with" "calls-to-mate-with-non-zero-if-individual-born-timestep" true (assert-calls-to-mate-with-non-zero-if-individual-born-timestep)
 end
 
-to-report run-runtime-verification-reproduction
-  let rows []
+to run-runtime-verification-reproduction
+  set code-location "run-runtime-verification-reproduction"
 
   ; ---------- CONCEIVE-WITH ----------
-  set rows lput (formatted-row "conceive-with" "calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with" true (assert-calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with)) rows
-  set rows lput (formatted-row "conceive-with" "no-gestatees-infants-or-juveniles-offspring" true (assert-no-gestatees-infants-or-juveniles-offspring)) rows
-  set rows lput (formatted-row "conceive-with" "there-nonzero-number-individuals" true (assert-there-nonzero-number-individuals)) rows
-  set rows lput (formatted-row "conceive-with" "there-at-least-one-gestatee" true (assert-there-at-least-one-gestatee)) rows
-  set rows lput (formatted-row "conceive-with" "all-pregnant-females-gestatee-offspring" true (assert-all-pregnant-females-gestatee-offspring)) rows
-  set rows lput (formatted-row "conceive-with" "all-living-mothers-gestatees-pregnant" true (assert-all-living-mothers-gestatees-pregnant)) rows
-  set rows lput (formatted-row "conceive-with" "only-adult-females-can-pregnant" true (assert-only-adult-females-can-pregnant)) rows
-  set rows lput (formatted-row "conceive-with" "the-only-males-can-conceive-with-adults" true (assert-the-only-males-can-conceive-with-adults)) rows
-  set rows lput (formatted-row "conceive-with" "gestatees-not-conceive-with" true (assert-gestatees-not-conceive-with)) rows
-  set rows lput (formatted-row "conceive-with" "infants-not-conceive-with" true (assert-infants-not-conceive-with)) rows
-  set rows lput (formatted-row "conceive-with" "juveniles-not-conceive-with" true (assert-juveniles-not-conceive-with)) rows
+  add-to-runtime-log "conceive-with" "calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with" true (assert-calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with)
+  add-to-runtime-log "conceive-with" "no-gestatees-infants-or-juveniles-offspring" true (assert-no-gestatees-infants-or-juveniles-offspring)
+  add-to-runtime-log "conceive-with" "there-nonzero-number-individuals" true (assert-there-nonzero-number-individuals)
+  add-to-runtime-log "conceive-with" "there-at-least-one-gestatee" true (assert-there-at-least-one-gestatee)
+  add-to-runtime-log "conceive-with" "all-pregnant-females-gestatee-offspring" true (assert-all-pregnant-females-gestatee-offspring)
+  add-to-runtime-log "conceive-with" "all-living-mothers-gestatees-pregnant" true (assert-all-living-mothers-gestatees-pregnant)
+  add-to-runtime-log "conceive-with" "only-adult-females-can-pregnant" true (assert-only-adult-females-can-pregnant)
+  add-to-runtime-log "conceive-with" "the-only-males-can-conceive-with-adults" true (assert-the-only-males-can-conceive-with-adults)
+  add-to-runtime-log "conceive-with" "gestatees-not-conceive-with" true (assert-gestatees-not-conceive-with)
+  add-to-runtime-log "conceive-with" "infants-not-conceive-with" true (assert-infants-not-conceive-with)
+  add-to-runtime-log "conceive-with" "juveniles-not-conceive-with" true (assert-juveniles-not-conceive-with)
 
   ; ---------- INITIALIZE-FROM-PARENTS ----------
-  set rows lput (formatted-row "initialize-from-parents" "calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions" true (assert-calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions)) rows
-  set rows lput (formatted-row "initialize-from-parents" "all-individuals-identity-number" true (assert-all-individuals-identity-number)) rows
-  set rows lput (formatted-row "initialize-from-parents" "all-gestatees-hidden" true (assert-all-gestatees-hidden)) rows
-  set rows lput (formatted-row "initialize-from-parents" "new-gestatees-not-dead" true (assert-new-gestatees-not-dead)) rows
-  set rows lput (formatted-row "initialize-from-parents" "all-individuals-either-male-or-female" true (assert-all-individuals-either-male-or-female)) rows
-  set rows lput (formatted-row "initialize-from-parents" "individuals-non-negative-generation-number" true (assert-individuals-non-negative-generation-number)) rows
-  set rows lput (formatted-row "initialize-from-parents" "individuals-generation-number-one-more-than-mother" true (assert-individuals-generation-number-one-more-than-mother)) rows
-  set rows lput (formatted-row "initialize-from-parents" "all-gestatees-mother-initiated-birth-set-to-true" true (assert-all-gestatees-mother-initiated-birth-set-to-true)) rows
-  set rows lput (formatted-row "initialize-from-parents" "all-infants-mother-initiated-weaning-set-to-true" true (assert-all-infants-mother-initiated-weaning-set-to-true)) rows
-  set rows lput (formatted-row "initialize-from-parents" "all-individuals-natal-group-size-two-or-greater" true (assert-all-individuals-natal-group-size-two-or-greater)) rows
-  set rows lput (formatted-row "initialize-from-parents" "gestatees-not-adult-tracking-values-yet" true (assert-gestatees-not-adult-tracking-values-yet)) rows
-  set rows lput (formatted-row "initialize-from-parents" "every-individuals-group-identity" true (assert-every-individuals-group-identity)) rows
+  add-to-runtime-log "initialize-from-parents" "calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions" true (assert-calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions)
+  add-to-runtime-log "initialize-from-parents" "all-individuals-identity-number" true (assert-all-individuals-identity-number)
+  add-to-runtime-log "initialize-from-parents" "all-gestatees-hidden" true (assert-all-gestatees-hidden)
+  add-to-runtime-log "initialize-from-parents" "new-gestatees-not-dead" true (assert-new-gestatees-not-dead)
+  add-to-runtime-log "initialize-from-parents" "all-individuals-either-male-or-female" true (assert-all-individuals-either-male-or-female)
+  add-to-runtime-log "initialize-from-parents" "individuals-non-negative-generation-number" true (assert-individuals-non-negative-generation-number)
+  add-to-runtime-log "initialize-from-parents" "individuals-generation-number-one-more-than-mother" true (assert-individuals-generation-number-one-more-than-mother)
+  add-to-runtime-log "initialize-from-parents" "all-gestatees-mother-initiated-birth-set-to-true" true (assert-all-gestatees-mother-initiated-birth-set-to-true)
+  add-to-runtime-log "initialize-from-parents" "all-infants-mother-initiated-weaning-set-to-true" true (assert-all-infants-mother-initiated-weaning-set-to-true)
+  add-to-runtime-log "initialize-from-parents" "all-individuals-natal-group-size-two-or-greater" true (assert-all-individuals-natal-group-size-two-or-greater)
+  add-to-runtime-log "initialize-from-parents" "gestatees-not-adult-tracking-values-yet" true (assert-gestatees-not-adult-tracking-values-yet)
+  add-to-runtime-log "initialize-from-parents" "every-individuals-group-identity" true (assert-every-individuals-group-identity)
 
   ; ---------- SETUP-CHROMOSOMES-FROM ----------
-  set rows lput (formatted-row "setup-chromosomes-from" "calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions" true (assert-calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions)) rows
-  set rows lput (formatted-row "setup-chromosomes-from" "individuals-roughly-half-related-to-mother" true (assert-individuals-roughly-half-related-to-mother)) rows
+  add-to-runtime-log "setup-chromosomes-from" "calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions" true (assert-calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions)
+  add-to-runtime-log "setup-chromosomes-from" "individuals-roughly-half-related-to-mother" true (assert-individuals-roughly-half-related-to-mother)
 
   ; ---------- MUTATE-CHROMOSOMES ----------
-  set rows lput (formatted-row "mutate-chromosome" "calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome" true (assert-calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome)) rows
-
-  report rows
+  add-to-runtime-log "mutate-chromosome" "calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome" true (assert-calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome)
 end
 
 ;====================================================================================================================================================
@@ -692,7 +798,10 @@ to-report assert-generate-timestamp-alphanumeric
     "0" "1" "2" "3" "4" "5" "6" "7" "8" "9"
     "A" "B" "C" "D" "E" "F" "G" "H" "I" "J" "K" "L" "M"
     "N" "O" "P" "Q" "R" "S" "T" "U" "V" "W" "X" "Y" "Z")
-  report all? n-values (length candidate) [ i -> member? (substring candidate i (i + 1)) valid-characters ]
+  ; NOTE: `all?` and `any?` only ever take an agentset in NetLogo, never a plain list -- so this
+  ; has to be built as a list of true/false values via `map`, then checked for any `false`.
+  let character-is-valid? map [ i -> member? (substring candidate i (i + 1)) valid-characters ] n-values (length candidate) [ i -> i ]
+  report not member? false character-is-valid?
 end
 
 to-report assert-generate-timestamp-generates-unique-values

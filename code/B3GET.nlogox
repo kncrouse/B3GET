@@ -399,6 +399,9 @@ globals [
   decisions-made-this-timestep     ; Complete list of decisions made by all anima1s this timestep
   actions-completed-this-timestep  ; Complete list of actions completed by all anima1s this timestep
   verification-results             ; Record of verification assessments during this simulation
+  setup-verification-log           ; New GenoScope-style verification suite: results of setup checks
+  runtime-verification-log         ; New GenoScope-style verification suite: results of runtime checks
+  code-location                    ; New GenoScope-style verification suite: name of the currently-running verification procedure, for debugging
   output-index                     ; Current index of output display
   output-header                    ; List of lists to be displayed in the header
   output-body                      ; List of lists to be displayed as columns in output window
@@ -518,8 +521,11 @@ to setup-parameters
   [ set minimum-population-size 150 ]
 
   set verification-results []                                  ; These global variables are lists that need
-  set plant-abundance-record []                                ; to be initialized here so that they can be
-  set plant-patchiness-record []                               ; referenced in the program.
+  set setup-verification-log []                                ; to be initialized here so that they can be
+  set runtime-verification-log []                              ; referenced in the program.
+  set code-location ""
+  set plant-abundance-record []
+  set plant-patchiness-record []
   set population-size-record []
   set actions-completed-this-timestep []
 
