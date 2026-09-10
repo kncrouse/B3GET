@@ -79,14 +79,14 @@ extensions [ csv profiler table time ]
 
 __includes [ ; For more information on local extensions, see the corresponding files.
 
-  "extensions/analysis.nls"
-  "extensions/data.nls"
-  "extensions/gat3s.nls"
-  "extensions/interface.nls"
-  "extensions/results.nls"
-  "extensions/selection.nls"
-  "extensions/sta2us.nls"
-  "extensions/verification.nls" ]
+  "analysis.nls"
+  "data.nls"
+  "gat3s.nls"
+  "interface.nls"
+  "results.nls"
+  "selection.nls"
+  "sta2us.nls"
+  "verification.nls" ]
 
 ; =================================================================================================================== ;
 ;
