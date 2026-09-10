@@ -6,6 +6,1733 @@
 ; =================================================================================================================== ;
 
 ; =================================================================================================================== ;
+;
+;  dP     dP  88888888b  888888ba  dP  88888888b dP  a88888b.  .d888888  d888888P dP  .88888.  888888ba
+;  88     88  88         88    `8b 88  88        88 d8'   `88 d8'    88     88    88 d8'   `8b 88    `8b
+;  88    .8P a88aaaa    a88aaaa8P' 88 a88aaaa    88 88        88aaaaa88a    88    88 88     88 88     88
+;  88    d8'  88         88   `8b. 88  88        88 88        88     88     88    88 88     88 88     88
+;  88  .d8P   88         88     88 88  88        88 Y8.   .88 88     88     88    88 Y8.   .8P 88     88
+;  888888'    88888888P  dP     dP dP  dP        dP  Y88888P' 88     88     dP    dP  `8888P'  dP     dP
+;
+;
+; This extension contains all functions related to verifying B3GET's code during simulations.
+;
+; © 2022 K N Crouse
+; =================================================================================================================== ;
+;
+; ABOUT THIS FILE (2026-09-10 REWRITE)
+;
+; This file has two parts:
+;
+;   1. NEW VERIFICATION SUITE (below) -- a GenoScope-style testing framework, adapted to B3GET.
+;      Every check in B3GET's old verification code (part 2) has been ported into this new
+;      framework as a named "assert-..." reporter, organized to mirror how GenoScope organizes
+;      its own verification.nls: named assertion reporters, grouped into domain orchestrators,
+;      with a shared logging / printing / CSV-export layer. A handful of additional checks that
+;      exist in GenoScope and have a workable equivalent in B3GET (e.g. checking that
+;      model-version is a valid string, that individuals stay within the world boundaries) have
+;      also been added under SETUP VERIFICATION and UNIT TESTS, sections B3GET's old code never
+;      had.
+;
+;   2. ORIGINAL B3GET VERIFICATION CODE (bottom of file, unchanged) -- kept exactly as it was so
+;      nothing is lost and nothing that currently calls `generate-verification-tape` (see
+;      interface.nls and results.nls) breaks. Kristy: once you've confirmed that a given old
+;      check has a working equivalent above, you can delete that old check one at a time.
+;
+; A NOTE ON GLOBAL VARIABLES: GenoScope's framework stores its logs in global list variables
+; (setup-verification-log, runtime-verification-log) that get appended to as checks run. Adding
+; new globals requires editing the `globals [ ... ]` block in B3GET.nlogox, which is outside the
+; instruction to change verification.nls only -- so this version is written functionally instead:
+; every `run-...-verification` reporter returns its own list of result rows, which you then hand
+; to a print or export function. Nothing here reads or writes any new global state, and nothing
+; in B3GET.nlogox needed to change. (If you'd rather have global accumulating logs like
+; GenoScope's, that's a quick follow-up change, but it does require a small B3GET.nlogox edit.)
+;
+; A NOTE ON RUNNING THESE CHECKS: run-setup-verification and run-runtime-verification (and
+; everything they call) are read-only -- they never call `random` and never change simulation
+; state, so calling them during an active simulation will not perturb that simulation's
+; trajectory. run-verification-unit-tests is the one exception: it calls generate-timestamp,
+; which itself calls `random`, so running the unit tests during a simulation you care about
+; reproducing exactly will consume random-number draws and can change what happens next. Run
+; the unit tests before or after a simulation, not in the middle of one. (This is unrelated to
+; the "helper" turtle RNG question tracked in B3GET-quantum-chimp issue #2.)
+;
+; HOW TO RUN THIS SUITE: each of the run-and-... procedures below is a one-call entry point you
+; can type into the Command Center or wire up to a button:
+;
+;   run-and-print-verification-unit-tests     -- safe any time simulation isn't running
+;   run-and-print-setup-verification          -- call once, right after `setup`
+;   run-and-print-runtime-verification         -- call any time during `go`
+;   run-and-export-setup-verification          -- same, but writes a CSV instead of printing
+;   run-and-export-runtime-verification
+;
+; =================================================================================================================== ;
+
+;====================================================================================================================================================
+; RUNNING THE SUITE
+;====================================================================================================================================================
+
+to-report run-verification-unit-tests
+  ; See "A NOTE ON RUNNING THESE CHECKS" above -- this is the one part of the suite that is not
+  ; safe to run in the middle of a simulation you need to reproduce exactly.
+  let rows []
+
+  set rows lput (formatted-row "generate-timestamp" "timestamp-is-not-empty" true (assert-generate-timestamp-not-empty)) rows
+  set rows lput (formatted-row "generate-timestamp" "timestamp-is-alphanumeric" true (assert-generate-timestamp-alphanumeric)) rows
+  set rows lput (formatted-row "generate-timestamp" "timestamp-is-unique-across-calls" true (assert-generate-timestamp-generates-unique-values)) rows
+
+  report rows
+end
+
+to-report run-setup-verification
+  ; Checks about the state of the simulation right after `setup` finishes, before `go` has
+  ; run at all. Call this once per simulation, immediately after setup.
+  let rows []
+
+  set rows lput (formatted-row "setup" "model-version-is-a-non-empty-string" true (assert-model-version-is-a-non-empty-string)) rows
+  set rows lput (formatted-row "setup" "simulation-id-is-a-non-empty-string" true (assert-simulation-id-is-a-non-empty-string)) rows
+  set rows lput (formatted-row "setup" "path-to-experiment-is-set" true (assert-path-to-experiment-is-set)) rows
+  set rows lput (formatted-row "setup" "population-exists-after-setup" true (assert-population-exists-after-setup)) rows
+  set rows lput (formatted-row "setup" "all-individuals-within-world-boundaries" true (assert-all-individuals-within-world-boundaries)) rows
+  set rows lput (formatted-row "setup" "all-labels-are-valid" true (assert-all-labels-are-valid)) rows
+
+  ; TODO: GenoScope's setup verification also covers CSV import, calibration/validation sample
+  ; delineation, and gene/physiolog/treatment counts -- none of which B3GET has yet. Revisit this
+  ; section when the quantum-calibration / empirical-data-import pipeline is built (this is the
+  ; validation work Kristy is doing ahead of the calibration pipeline).
+
+  report rows
+end
+
+to-report run-runtime-verification
+  ; Checks made during an active simulation (i.e. anywhere inside the `go` loop). This is the
+  ; direct successor to the old generate-verification-tape below -- same idea, same checks,
+  ; reorganized. Note this does NOT replace any existing call to generate-verification-tape;
+  ; those still run exactly as before until Kristy migrates the call sites herself.
+  report (sentence
+    run-runtime-verification-core
+    run-runtime-verification-perception-and-decisions
+    run-runtime-verification-traits
+    run-runtime-verification-movement-and-signaling
+    run-runtime-verification-life-history
+    run-runtime-verification-resource-sharing
+    run-runtime-verification-social-behavior
+    run-runtime-verification-reproduction
+  )
+end
+
+;====================================================================================================================================================
+; LOGGING UTILITIES
+;====================================================================================================================================================
+
+to-report formatted-row [ subroutine-name assertion-name expected actual ]
+  report (list
+    date-and-time
+    model-version
+    simulation-id
+    ticks
+    subroutine-name
+    assertion-name
+    (ifelse-value (expected = actual) ["PASS"] ["FAIL"])
+    expected
+    actual
+  )
+end
+
+;====================================================================================================================================================
+; PRINTING RESULTS TO THE COMMAND CENTER / OUTPUT AREA
+;====================================================================================================================================================
+
+to print-verification-summary [ suite-name rows ]
+
+  ; Column index values (see formatted-row above)
+  let subroutine-column 4
+  let assertion-column 5
+  let result-column 6
+
+  print (word "  ---------- " suite-name " ----------")
+  print ""
+
+  let subroutine-names remove-duplicates map [ row -> item subroutine-column row ] rows
+
+  let results []
+  foreach subroutine-names [ subname ->
+    let matches filter [ row -> item subroutine-column row = subname ] rows
+    let passed length filter [ row -> item result-column row = "PASS" ] matches
+    let fails filter [ row -> item result-column row = "FAIL" ] matches
+    let total length matches
+    let percent (ifelse-value (total > 0) [ round (100 * passed / total) ] [ 0 ])
+    set results lput (list subname percent passed total fails) results
+  ]
+
+  set results sort-by [ [a b] -> item 1 a < item 1 b ] results
+
+  foreach results [ r ->
+    let subname item 0 r
+    let percent item 1 r
+    let passed item 2 r
+    let total item 3 r
+    let fails item 4 r
+
+    print (word "  " subname ": " passed "/" total " passed (" percent "%)")
+
+    if not empty? fails [
+      let failed-assertions remove-duplicates map [ row -> item assertion-column row ] fails
+      foreach failed-assertions [ name -> print (word "   - FAIL: " name) ]
+    ]
+  ]
+
+  print ""
+
+end
+
+to run-and-print-verification-unit-tests
+  print-verification-summary "Unit Tests" run-verification-unit-tests
+end
+
+to run-and-print-setup-verification
+  print-verification-summary "Setup Verification" run-setup-verification
+end
+
+to run-and-print-runtime-verification
+  print-verification-summary "Runtime Verification" run-runtime-verification
+end
+
+;====================================================================================================================================================
+; EXPORTING RESULTS TO CSV
+;====================================================================================================================================================
+
+to export-verification-log [ rows log-type ]
+  let filename (word path-to-experiment log-type "-verification-log.csv")
+
+  let header-row (list "date-and-time" "model-version" "simulation-id" "ticks"
+    "subroutine" "assertion" "result" "expected" "actual")
+  let full-log (sentence (list header-row) rows)
+
+  csv:to-file filename full-log
+end
+
+to export-setup-verification-log [ rows ]
+  export-verification-log rows "setup"
+end
+
+to export-runtime-verification-log [ rows ]
+  export-verification-log rows "runtime"
+end
+
+to run-and-export-setup-verification
+  export-setup-verification-log run-setup-verification
+end
+
+to run-and-export-runtime-verification
+  export-runtime-verification-log run-runtime-verification
+end
+
+;====================================================================================================================================================
+; TESTS
+;====================================================================================================================================================
+; ---------------------------------------------------------------------------------------------------------------------------------------------------
+; RUNTIME VERIFICATION -- one orchestrator per thematic group of B3GET subroutines. Each mirrors
+; the section layout of the old verification code below (see the "----- SECTION -----" comments
+; inside each orchestrator), just gathered into 8 thematic groups instead of 62 individual
+; sections, the way GenoScope groups its own checks into run-runtime-verification-main /
+; -calibration / -results.
+; ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+to-report run-runtime-verification-core
+  let rows []
+
+  ; ---------- GO ----------
+  set rows lput (formatted-row "go" "all-individuals-either-gestatee-infant-juvenile-or-adult" true (assert-all-individuals-either-gestatee-infant-juvenile-or-adult)) rows
+
+  ; ---------- MODEL STRUCTURE ----------
+  set rows lput (formatted-row "go" "not-any-individuals-with-negative-energy-supply" true (assert-not-any-individuals-with-negative-energy-supply)) rows
+  set rows lput (formatted-row "go" "there-population-level-variation-in-body-size" true (assert-there-population-level-variation-in-body-size)) rows
+
+  ; ---------- PLANTS-UPDATE ----------
+  set rows lput (formatted-row "plants-update" "plants-only-updated-once-timestep" true (assert-plants-only-updated-once-timestep)) rows
+  set rows lput (formatted-row "plants-update" "no-plants-energy-supply-exceeds-maximum-allowed" true (assert-no-plants-energy-supply-exceeds-maximum-allowed)) rows
+
+  ; ---------- DETERIORATE ----------
+  set rows lput (formatted-row "deteriorate" "calls-to-deteriorate-same-as-non-decayed-individuals" true (assert-calls-to-deteriorate-same-as-non-decayed-individuals)) rows
+
+  ; ---------- UPDATE-APPEARANCE ----------
+  set rows lput (formatted-row "update-appearance" "all-individuals-body-size-between-0-and-1" true (assert-all-individuals-body-size-between-0-and-1)) rows
+
+  ; ---------- GET-SHAPE ----------
+  set rows lput (formatted-row "get-shape" "all-female-individuals-circle-shaped" true (assert-all-female-individuals-circle-shaped)) rows
+  set rows lput (formatted-row "get-shape" "all-male-individuals-triangle-shaped" true (assert-all-male-individuals-triangle-shaped)) rows
+
+  ; ---------- DO-ACTIONS ----------
+  set rows lput (formatted-row "do-actions" "calls-to-actions-same-as-number-living-individuals" true (assert-calls-to-actions-same-as-number-living-individuals)) rows
+  set rows lput (formatted-row "do-actions" "individuals-not-completed-actions-with-energy-0" true (assert-individuals-not-completed-actions-with-energy-0)) rows
+  set rows lput (formatted-row "do-actions" "there-no-actions-can-completed-with-0-cost" true (assert-there-no-actions-can-completed-with-0-cost)) rows
+  set rows lput (formatted-row "do-actions" "dead-individuals-not-completed-any-actions" true (assert-dead-individuals-not-completed-any-actions)) rows
+  set rows lput (formatted-row "do-actions" "not-any-living-individuals-higher-energy-cost-than-energy-gains" true (assert-not-any-living-individuals-higher-energy-cost-than-energy-gains)) rows
+
+  report rows
+end
+
+to-report run-runtime-verification-perception-and-decisions
+  let rows []
+
+  ; ---------- CONSIDER-ENVIRONMENT ----------
+  set rows lput (formatted-row "consider-environment" "individual-calls-to-consider-environment-same-number-as-living-individuals" true (assert-individual-calls-to-consider-environment-same-number-as-living-individuals)) rows
+  set rows lput (formatted-row "consider-environment" "there-not-any-individuals-not-anima1s" true (assert-there-not-any-individuals-not-anima1s)) rows
+  set rows lput (formatted-row "consider-environment" "not-any-individuals-with-no-day-perception-can-see-environment-during-day" true (assert-not-any-individuals-with-no-day-perception-can-see-environment-during-day)) rows
+  set rows lput (formatted-row "consider-environment" "not-any-individuals-with-no-night-perception-can-see-environment-during-night" true (assert-not-any-individuals-with-no-night-perception-can-see-environment-during-night)) rows
+  set rows lput (formatted-row "consider-environment" "not-any-individuals-with-no-visual-range-can-see-environment" true (assert-not-any-individuals-with-no-visual-range-can-see-environment)) rows
+  set rows lput (formatted-row "consider-environment" "not-any-individuals-with-no-visual-angle-can-see-environment" true (assert-not-any-individuals-with-no-visual-angle-can-see-environment)) rows
+  set rows lput (formatted-row "consider-environment" "gestatees-can-always-see-living-mothers" true (assert-gestatees-can-always-see-living-mothers)) rows
+  set rows lput (formatted-row "consider-environment" "individuals-alive-can-see-carried-offpsring" true (assert-individuals-alive-can-see-carried-offpsring)) rows
+  set rows lput (formatted-row "consider-environment" "there-no-duplicates-in-my-environment" true (assert-there-no-duplicates-in-my-environment)) rows
+  set rows lput (formatted-row "consider-environment" "dead-individuals-not-anything-in-my-environment" true (assert-dead-individuals-not-anything-in-my-environment)) rows
+  set rows lput (formatted-row "consider-environment" "not-any-fully-decayed-individuals-in-someones-my-environment" true (assert-not-any-fully-decayed-individuals-in-someones-my-environment)) rows
+
+  ; ---------- MAKE-DECISIONS ----------
+  set rows lput (formatted-row "make-decisions" "every-individuals-alive-decision-vectors" true (assert-every-individuals-alive-decision-vectors)) rows
+  set rows lput (formatted-row "make-decisions" "dead-individuals-not-any-decision-vectors" true (assert-dead-individuals-not-any-decision-vectors)) rows
+  set rows lput (formatted-row "make-decisions" "gestatees-not-target-non-maternal-others" true (assert-gestatees-not-target-non-maternal-others)) rows
+  set rows lput (formatted-row "make-decisions" "no-male-individuals-can-see-gestatee" true (assert-no-male-individuals-can-see-gestatee)) rows
+  set rows lput (formatted-row "make-decisions" "no-female-individuals-can-see-gestatee-isnt-own-offspring" true (assert-no-female-individuals-can-see-gestatee-isnt-own-offspring)) rows
+
+  report rows
+end
+
+to-report run-runtime-verification-traits
+  let rows []
+
+  ; ---------- SUVIVAL-CHANCE ----------
+  set rows lput (formatted-row "survival-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "survival-chance")) rows
+  set rows lput (formatted-row "survival-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "survival-chance")) rows
+  set rows lput (formatted-row "survival-chance" "all-individuals-survival-chance-between-zero-and-one" true (assert-all-individuals-survival-chance-between-zero-and-one)) rows
+  set rows lput (formatted-row "survival-chance" "there-not-any-individuals-low-survival-chance-and-alive" true (assert-there-not-any-individuals-low-survival-chance-and-alive)) rows
+
+  ; ---------- BODY-SIZE ----------
+  set rows lput (formatted-row "body-size" "call-count-within-decisions" true (assert-call-count-within-decisions "body-size")) rows
+  set rows lput (formatted-row "body-size" "call-count-matches-actions" true (assert-call-count-matches-actions "body-size")) rows
+  set rows lput (formatted-row "body-size" "all-individuals-body-size-between-zero-and-one" true (assert-all-individuals-body-size-between-zero-and-one)) rows
+  set rows lput (formatted-row "body-size" "infants-larger-than-gestatees" true (assert-infants-larger-than-gestatees)) rows
+  set rows lput (formatted-row "body-size" "juveniles-larger-than-infants" true (assert-juveniles-larger-than-infants)) rows
+  set rows lput (formatted-row "body-size" "adults-larger-than-juveniles" true (assert-adults-larger-than-juveniles)) rows
+
+  ; ---------- BODY-SHADE ----------
+  set rows lput (formatted-row "body-shade" "call-count-within-decisions" true (assert-call-count-within-decisions "body-shade")) rows
+  set rows lput (formatted-row "body-shade" "call-count-matches-actions" true (assert-call-count-matches-actions "body-shade")) rows
+  set rows lput (formatted-row "body-shade" "all-individuals-body-shade-between-zero-and-one" true (assert-all-individuals-body-shade-between-zero-and-one)) rows
+
+  ; ---------- VISUAL-RANGE ----------
+  set rows lput (formatted-row "visual-range" "call-count-within-decisions" true (assert-call-count-within-decisions "visual-range")) rows
+  set rows lput (formatted-row "visual-range" "call-count-matches-actions" true (assert-call-count-matches-actions "visual-range")) rows
+  set rows lput (formatted-row "visual-range" "all-agents-visual-range-between-zero-and-one" true (assert-all-agents-visual-range-between-zero-and-one)) rows
+  set rows lput (formatted-row "visual-range" "adults-higher-visual-range-than-younger-individuals" true (assert-adults-higher-visual-range-than-younger-individuals)) rows
+
+  ; ---------- VISUAL-ANGLE ----------
+  set rows lput (formatted-row "visual-angle" "call-count-within-decisions" true (assert-call-count-within-decisions "visual-angle")) rows
+  set rows lput (formatted-row "visual-angle" "call-count-matches-actions" true (assert-call-count-matches-actions "visual-angle")) rows
+  set rows lput (formatted-row "visual-angle" "all-individuals-visual-angle-between-zero-and-one" true (assert-all-individuals-visual-angle-between-zero-and-one)) rows
+  set rows lput (formatted-row "visual-angle" "adults-higher-visual-angle-than-younger-individuals" true (assert-adults-higher-visual-angle-than-younger-individuals)) rows
+
+  ; ---------- DAY-PERCEPTION ----------
+  set rows lput (formatted-row "day-perception" "call-count-within-decisions" true (assert-call-count-within-decisions "day-perception")) rows
+  set rows lput (formatted-row "day-perception" "call-count-matches-actions" true (assert-call-count-matches-actions "day-perception")) rows
+  set rows lput (formatted-row "day-perception" "all-individuals-day-perception-between-zero-and-one" true (assert-all-individuals-day-perception-between-zero-and-one)) rows
+  set rows lput (formatted-row "day-perception" "adults-more-day-perceptive-than-younger-individuals" true (assert-adults-more-day-perceptive-than-younger-individuals)) rows
+
+  ; ---------- NIGHT-PERCEPTION ----------
+  set rows lput (formatted-row "night-perception" "call-count-within-decisions" true (assert-call-count-within-decisions "night-perception")) rows
+  set rows lput (formatted-row "night-perception" "call-count-matches-actions" true (assert-call-count-matches-actions "night-perception")) rows
+  set rows lput (formatted-row "night-perception" "all-agents-night-perception-between-zero-and-one" true (assert-all-agents-night-perception-between-zero-and-one)) rows
+  set rows lput (formatted-row "night-perception" "adults-more-night-perceptive-than-younger-individuals" true (assert-adults-more-night-perceptive-than-younger-individuals)) rows
+
+  ; ---------- CONCEPTION-CHANCE ----------
+  set rows lput (formatted-row "conception-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "conception-chance")) rows
+  set rows lput (formatted-row "conception-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "conception-chance")) rows
+  set rows lput (formatted-row "conception-chance" "all-individuals-conception-chance-between-zero-and-one" true (assert-all-individuals-conception-chance-between-zero-and-one)) rows
+  set rows lput (formatted-row "conception-chance" "adults-higher-conception-chance-than-non-adults" true (assert-adults-higher-conception-chance-than-non-adults)) rows
+  set rows lput (formatted-row "conception-chance" "adults-with-offspring-non-zero-conception-chance" true (assert-adults-with-offspring-non-zero-conception-chance)) rows
+
+  ; ---------- BITE-CAPACITY ----------
+  set rows lput (formatted-row "bite-capacity" "call-count-within-decisions" true (assert-call-count-within-decisions "bite-capacity")) rows
+  set rows lput (formatted-row "bite-capacity" "call-count-matches-actions" true (assert-call-count-matches-actions "bite-capacity")) rows
+  set rows lput (formatted-row "bite-capacity" "all-individuals-bite-capacity-between-zero-and-one" true (assert-all-individuals-bite-capacity-between-zero-and-one)) rows
+  set rows lput (formatted-row "bite-capacity" "juveniles-and-adults-non-zero-bite-capacity" true (assert-juveniles-and-adults-non-zero-bite-capacity)) rows
+
+  ; ---------- MUTATION-CHANCE ----------
+  set rows lput (formatted-row "mutation-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "mutation-chance")) rows
+  set rows lput (formatted-row "mutation-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "mutation-chance")) rows
+  set rows lput (formatted-row "mutation-chance" "all-individuals-mutation-chance-between-zero-and-one" true (assert-all-individuals-mutation-chance-between-zero-and-one)) rows
+
+  ; ---------- SEX-RATIO ----------
+  set rows lput (formatted-row "sex-ratio" "call-count-within-decisions" true (assert-call-count-within-decisions "sex-ratio")) rows
+  set rows lput (formatted-row "sex-ratio" "call-count-matches-actions" true (assert-call-count-matches-actions "sex-ratio")) rows
+  set rows lput (formatted-row "sex-ratio" "all-individuals-sex-ratio-preference-between-zero-and-one" true (assert-all-individuals-sex-ratio-preference-between-zero-and-one)) rows
+  set rows lput (formatted-row "sex-ratio" "there-some-female-individuals" true (assert-there-some-female-individuals)) rows
+  set rows lput (formatted-row "sex-ratio" "there-some-male-individuals" true (assert-there-some-male-individuals)) rows
+
+  ; ---------- LITTER-SIZE ----------
+  set rows lput (formatted-row "litter-size" "call-count-within-decisions" true (assert-call-count-within-decisions "litter-size")) rows
+  set rows lput (formatted-row "litter-size" "call-count-matches-actions" true (assert-call-count-matches-actions "litter-size")) rows
+  set rows lput (formatted-row "litter-size" "all-individuals-litter-size-index-between-zero-and-one" true (assert-all-individuals-litter-size-index-between-zero-and-one)) rows
+
+  report rows
+end
+
+to-report run-runtime-verification-movement-and-signaling
+  let rows []
+
+  ; ---------- MOVE-TOWARD ----------
+  set rows lput (formatted-row "move-toward" "calls-to-move-toward-less-than-or-equal-to-number-decisions" true (assert-calls-to-move-toward-less-than-or-equal-to-number-decisions)) rows
+  set rows lput (formatted-row "move-toward" "call-count-matches-actions" true (assert-call-count-matches-actions "move-toward")) rows
+
+  ; ---------- TURN-RIGHT ----------
+  set rows lput (formatted-row "turn-right" "call-count-within-decisions" true (assert-call-count-within-decisions "turn-right")) rows
+  set rows lput (formatted-row "turn-right" "call-count-matches-actions" true (assert-call-count-matches-actions "turn-right")) rows
+
+  ; ---------- GO-FORWARD ----------
+  set rows lput (formatted-row "go-forward" "call-count-within-decisions" true (assert-call-count-within-decisions "go-forward")) rows
+  set rows lput (formatted-row "go-forward" "call-count-matches-actions" true (assert-call-count-matches-actions "go-forward")) rows
+  set rows lput (formatted-row "go-forward" "gestatees-not-move-forward" true (assert-gestatees-not-move-forward)) rows
+  set rows lput (formatted-row "go-forward" "individuals-travel-more-as-they-get-older" true (assert-individuals-travel-more-as-they-get-older)) rows
+  set rows lput (formatted-row "go-forward" "individuals-traveled-forward-travel-distance-greater-than-0" true (assert-individuals-traveled-forward-travel-distance-greater-than-0)) rows
+
+  ; ---------- HIDE ----------
+  set rows lput (formatted-row "hide" "call-count-within-decisions" true (assert-call-count-within-decisions "hide")) rows
+  set rows lput (formatted-row "hide" "call-count-matches-actions" true (assert-call-count-matches-actions "hide")) rows
+  set rows lput (formatted-row "hide" "individuals-hidden-not-seen-by-others" true (assert-individuals-hidden-not-seen-by-others)) rows
+
+  ; ---------- REST ----------
+  set rows lput (formatted-row "rest" "call-count-within-decisions" true (assert-call-count-within-decisions "rest")) rows
+  set rows lput (formatted-row "rest" "call-count-matches-actions" true (assert-call-count-matches-actions "rest")) rows
+  set rows lput (formatted-row "rest" "no-one-resting-and-performing-actions-only-done-when-not-resting" true (assert-no-one-resting-and-performing-actions-only-done-when-not-resting)) rows
+
+  ; ---------- SIGNALING ----------
+  set rows lput (formatted-row "yellow-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "yellow-signal")) rows
+  set rows lput (formatted-row "yellow-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "yellow-signal")) rows
+  set rows lput (formatted-row "red-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "red-signal")) rows
+  set rows lput (formatted-row "red-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "red-signal")) rows
+  set rows lput (formatted-row "blue-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "blue-signal")) rows
+  set rows lput (formatted-row "blue-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "blue-signal")) rows
+  set rows lput (formatted-row "yellow-signal" "all-individuals-yellow-chance-between-zero-and-one" true (assert-all-individuals-yellow-chance-between-zero-and-one)) rows
+  set rows lput (formatted-row "red-signal" "all-individuals-red-chance-between-zero-and-one" true (assert-all-individuals-red-chance-between-zero-and-one)) rows
+  set rows lput (formatted-row "blue-signal" "all-individuals-blue-chance-between-zero-and-one" true (assert-all-individuals-blue-chance-between-zero-and-one)) rows
+
+  report rows
+end
+
+to-report run-runtime-verification-life-history
+  let rows []
+
+  ; ---------- CHECK-INFANCY ----------
+  set rows lput (formatted-row "check-infancy" "call-count-within-decisions" true (assert-call-count-within-decisions "check-infancy")) rows
+  set rows lput (formatted-row "check-infancy" "call-count-matches-actions" true (assert-call-count-matches-actions "check-infancy")) rows
+  set rows lput (formatted-row "check-infancy" "all-individuals-infancy-chance-between-zero-and-one" true (assert-all-individuals-infancy-chance-between-zero-and-one)) rows
+  set rows lput (formatted-row "check-infancy" "other-individuals-higher-infancy-chance-than-gestatees" true (assert-other-individuals-higher-infancy-chance-than-gestatees)) rows
+  set rows lput (formatted-row "check-infancy" "infants-not-check-infancy" true (assert-infants-not-check-infancy)) rows
+  set rows lput (formatted-row "check-infancy" "juveniles-not-check-infancy" true (assert-juveniles-not-check-infancy)) rows
+  set rows lput (formatted-row "check-infancy" "adults-not-check-infancy" true (assert-adults-not-check-infancy)) rows
+
+  ; ---------- CHECK-BIRTH ----------
+  set rows lput (formatted-row "check-birth" "call-count-within-decisions" true (assert-call-count-within-decisions "check-birth")) rows
+  set rows lput (formatted-row "check-birth" "call-count-matches-actions" true (assert-call-count-matches-actions "check-birth")) rows
+  set rows lput (formatted-row "check-birth" "all-individuals-birthing-chance-between-zero-and-one" true (assert-all-individuals-birthing-chance-between-zero-and-one)) rows
+  set rows lput (formatted-row "check-birth" "pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals" true (assert-pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals)) rows
+  set rows lput (formatted-row "check-birth" "there-at-least-one-pregnant-individual" true (assert-there-at-least-one-pregnant-individual)) rows
+  set rows lput (formatted-row "check-birth" "infants-not-check-birth" true (assert-infants-not-check-birth)) rows
+  set rows lput (formatted-row "check-birth" "juveniles-not-check-birth" true (assert-juveniles-not-check-birth)) rows
+  set rows lput (formatted-row "check-birth" "adult-males-not-check-birth" true (assert-adult-males-not-check-birth)) rows
+
+  ; ---------- GIVE-BIRTH ----------
+  set rows lput (formatted-row "give-birth" "calls-to-give-birth-equal-to-calls-to-update-to-infant" true (assert-calls-to-give-birth-equal-to-calls-to-update-to-infant)) rows
+  set rows lput (formatted-row "check-birth" "not-any-individuals-not-adult-females-and-give-birth" true (assert-not-any-individuals-not-adult-females-and-give-birth)) rows
+
+  ; ---------- UPDATE-TO-INFANT ----------
+  set rows lput (formatted-row "update-to-infant" "there-at-least-one-infant" true (assert-there-at-least-one-infant)) rows
+  set rows lput (formatted-row "update-to-infant" "infants-timestamp-for-infancy" true (assert-infants-timestamp-for-infancy)) rows
+  set rows lput (formatted-row "update-to-infant" "individuals-signal-when-they-turned-from-gestatee-to-infant" true (assert-individuals-signal-when-they-turned-from-gestatee-to-infant)) rows
+
+  ; ---------- CHECK-JUVENILITY ----------
+  set rows lput (formatted-row "check-juvenility" "call-count-within-decisions" true (assert-call-count-within-decisions "check-juvenility")) rows
+  set rows lput (formatted-row "check-juvenility" "call-count-matches-actions" true (assert-call-count-matches-actions "check-juvenility")) rows
+  set rows lput (formatted-row "check-juvenility" "individuals-juvenility-chance-between-zero-and-one" true (assert-individuals-juvenility-chance-between-zero-and-one)) rows
+  set rows lput (formatted-row "check-juvenility" "adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees" true (assert-adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees)) rows
+  set rows lput (formatted-row "check-juvenility" "juveniles-not-check-juvenility" true (assert-juveniles-not-check-juvenility)) rows
+  set rows lput (formatted-row "check-juvenility" "adults-not-check-juvenility" true (assert-adults-not-check-juvenility)) rows
+
+  ; ---------- CHECK-WEANING ----------
+  set rows lput (formatted-row "check-weaning" "call-count-within-decisions" true (assert-call-count-within-decisions "check-weaning")) rows
+  set rows lput (formatted-row "check-weaning" "call-count-matches-actions" true (assert-call-count-matches-actions "check-weaning")) rows
+  set rows lput (formatted-row "check-weaning" "there-at-least-one-lactating-female" true (assert-there-at-least-one-lactating-female)) rows
+  set rows lput (formatted-row "check-weaning" "all-individuals-weaning-chance-between-zero-and-one" true (assert-all-individuals-weaning-chance-between-zero-and-one)) rows
+  set rows lput (formatted-row "check-weaning" "there-no-gestatees-with-lactating-mother" true (assert-there-no-gestatees-with-lactating-mother)) rows
+  set rows lput (formatted-row "check-weaning" "all-mothers-infants-lactating" true (assert-all-mothers-infants-lactating)) rows
+  set rows lput (formatted-row "check-weaning" "there-no-gestatees-with-mothers-not-pregnant" true (assert-there-no-gestatees-with-mothers-not-pregnant)) rows
+  set rows lput (formatted-row "check-weaning" "only-adult-females-lactating" true (assert-only-adult-females-lactating)) rows
+  set rows lput (formatted-row "check-weaning" "lactating-individuals-higher-weaning-chance-than-non-lactating-agents" true (assert-lactating-individuals-higher-weaning-chance-than-non-lactating-agents)) rows
+  set rows lput (formatted-row "check-weaning" "individuals-not-lactating-not-check-weaning" true (assert-individuals-not-lactating-not-check-weaning)) rows
+  set rows lput (formatted-row "check-weaning" "infants-not-check-weaning" true (assert-infants-not-check-weaning)) rows
+  set rows lput (formatted-row "check-weaning" "juveniles-not-check-weaning" true (assert-juveniles-not-check-weaning)) rows
+  set rows lput (formatted-row "check-weaning" "adult-males-not-check-weaning" true (assert-adult-males-not-check-weaning)) rows
+
+  ; ---------- WEAN-OFFSPRING ----------
+  set rows lput (formatted-row "wean-offspring" "calls-to-wean-offspring-equal-to-call-to-update-to-juvenile" true (assert-calls-to-wean-offspring-equal-to-call-to-update-to-juvenile)) rows
+
+  ; ---------- UPDATE-TO-JUVENILE ----------
+  set rows lput (formatted-row "update-to-juvenile" "there-at-least-one-juvenile" true (assert-there-at-least-one-juvenile)) rows
+  set rows lput (formatted-row "update-to-juvenile" "juveniles-timestamp-for-juvenility" true (assert-juveniles-timestamp-for-juvenility)) rows
+  set rows lput (formatted-row "update-to-juvenile" "individuals-signal-when-they-turned-from-infant-to-juvenile" true (assert-individuals-signal-when-they-turned-from-infant-to-juvenile)) rows
+
+  ; ---------- CHECK-ADULTHODD ----------
+  set rows lput (formatted-row "check-adulthood" "call-count-within-decisions" true (assert-call-count-within-decisions "check-adulthood")) rows
+  set rows lput (formatted-row "check-adulthood" "call-count-matches-actions" true (assert-call-count-matches-actions "check-adulthood")) rows
+  set rows lput (formatted-row "check-adulthood" "all-individuals-adulthood-chance-between-zero-and-one" true (assert-all-individuals-adulthood-chance-between-zero-and-one)) rows
+  set rows lput (formatted-row "check-adulthood" "adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees" true (assert-adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees)) rows
+  set rows lput (formatted-row "check-adulthood" "all-individuals-older-than-juvenile-not-check-adulthood" true (assert-all-individuals-older-than-juvenile-not-check-adulthood)) rows
+
+  ; ---------- UPDATE-TO-ADULT ----------
+  set rows lput (formatted-row "update-to-adult" "there-at-least-one-adult" true (assert-there-at-least-one-adult)) rows
+  set rows lput (formatted-row "update-to-adult" "all-adult-females-one-fertility-options" true (assert-all-adult-females-one-fertility-options)) rows
+  set rows lput (formatted-row "update-to-adult" "there-no-individuals-fertility-status-not-adult-females" true (assert-there-no-individuals-fertility-status-not-adult-females)) rows
+  set rows lput (formatted-row "update-to-adult" "only-adult-females-can-cycling" true (assert-only-adult-females-can-cycling)) rows
+  set rows lput (formatted-row "update-to-adult" "cycling-females-not-any-infants" true (assert-cycling-females-not-any-infants)) rows
+  set rows lput (formatted-row "update-to-adult" "cycling-females-not-any-gestatees" true (assert-cycling-females-not-any-gestatees)) rows
+  set rows lput (formatted-row "update-to-adult" "adults-timestamp-for-adulthood" true (assert-adults-timestamp-for-adulthood)) rows
+  set rows lput (formatted-row "update-to-adult" "individuals-signal-when-they-turned-from-juvenile-to-adult" true (assert-individuals-signal-when-they-turned-from-juvenile-to-adult)) rows
+  set rows lput (formatted-row "update-to-adult" "only-adults-non-zero-values-for-adult-tracking-variables" true (assert-only-adults-non-zero-values-for-adult-tracking-variables)) rows
+
+  report rows
+end
+
+to-report run-runtime-verification-resource-sharing
+  let rows []
+
+  ; ---------- SUPPLY-TO ----------
+  set rows lput (formatted-row "supply-to" "call-count-within-decisions" true (assert-call-count-within-decisions "supply-to")) rows
+  set rows lput (formatted-row "supply-to" "call-count-matches-actions" true (assert-call-count-matches-actions "supply-to")) rows
+  set rows lput (formatted-row "supply-to" "individuals-not-pregnant-or-lactating-not-supply-to-other-agents" true (assert-individuals-not-pregnant-or-lactating-not-supply-to-other-agents)) rows
+  set rows lput (formatted-row "supply-to" "infants-not-supply-to" true (assert-infants-not-supply-to)) rows
+  set rows lput (formatted-row "supply-to" "juveniles-not-supply-to" true (assert-juveniles-not-supply-to)) rows
+  set rows lput (formatted-row "supply-to" "adult-males-not-supply-to" true (assert-adult-males-not-supply-to)) rows
+
+  ; ---------- DEMAND-FROM ----------
+  set rows lput (formatted-row "demand-from" "call-count-within-decisions" true (assert-call-count-within-decisions "demand-from")) rows
+  set rows lput (formatted-row "demand-from" "call-count-matches-actions" true (assert-call-count-matches-actions "demand-from")) rows
+  set rows lput (formatted-row "demand-from" "individuals-not-gestatee-or-infant-not-demand-from-other-individuals" true (assert-individuals-not-gestatee-or-infant-not-demand-from-other-individuals)) rows
+  set rows lput (formatted-row "demand-from" "juveniles-not-demand-from" true (assert-juveniles-not-demand-from)) rows
+  set rows lput (formatted-row "demand-from" "adults-not-demand-from" true (assert-adults-not-demand-from)) rows
+
+  ; ---------- EAT ----------
+  set rows lput (formatted-row "eat" "call-count-within-decisions" true (assert-call-count-within-decisions "eat")) rows
+  set rows lput (formatted-row "eat" "call-count-matches-actions" true (assert-call-count-matches-actions "eat")) rows
+  set rows lput (formatted-row "eat" "all-individuals-positive-non-zero-energy-supply" true (assert-all-individuals-positive-non-zero-energy-supply)) rows
+  set rows lput (formatted-row "eat" "all-individuals-younger-than-juvenile-not-eat" true (assert-all-individuals-younger-than-juvenile-not-eat)) rows
+  set rows lput (formatted-row "eat" "individuals-gain-more-from-foraging-as-they-get-older" true (assert-individuals-gain-more-from-foraging-as-they-get-older)) rows
+
+  ; ---------- RECEIVE-FROM ----------
+  set rows lput (formatted-row "receive-from" "call-count-matches-actions" true (assert-call-count-matches-actions "receive-from")) rows
+
+  report rows
+end
+
+to-report run-runtime-verification-social-behavior
+  let rows []
+
+  ; ---------- JOIN ----------
+  set rows lput (formatted-row "join" "call-count-within-decisions" true (assert-call-count-within-decisions "join")) rows
+  set rows lput (formatted-row "join" "call-count-matches-actions" true (assert-call-count-matches-actions "join")) rows
+
+  ; ---------- LEAVE ----------
+  set rows lput (formatted-row "leave" "call-count-within-decisions" true (assert-call-count-within-decisions "leave")) rows
+  set rows lput (formatted-row "leave" "call-count-matches-actions" true (assert-call-count-matches-actions "leave")) rows
+
+  ; ---------- RECRUIT ----------
+  set rows lput (formatted-row "recruit" "call-count-within-decisions" true (assert-call-count-within-decisions "recruit")) rows
+  set rows lput (formatted-row "recruit" "call-count-matches-actions" true (assert-call-count-matches-actions "recruit")) rows
+
+  ; ---------- EXPEL ----------
+  set rows lput (formatted-row "expel" "call-count-within-decisions" true (assert-call-count-within-decisions "expel")) rows
+  set rows lput (formatted-row "expel" "call-count-matches-actions" true (assert-call-count-matches-actions "expel")) rows
+
+  ; ---------- JOIN-GROUP ----------
+  set rows lput (formatted-row "join-group" "calls-to-join-group-less-than-or-equal-to-number-actions" true (assert-calls-to-join-group-less-than-or-equal-to-number-actions)) rows
+  set rows lput (formatted-row "join-group" "gestatees-not-join-groups" true (assert-gestatees-not-join-groups)) rows
+
+  ; ---------- LEAVE-GROUP ----------
+  set rows lput (formatted-row "leave-group" "calls-to-leave-group-less-than-or-equal-to-number-actions" true (assert-calls-to-leave-group-less-than-or-equal-to-number-actions)) rows
+  set rows lput (formatted-row "leave-group" "gestatees-not-leave-groups" true (assert-gestatees-not-leave-groups)) rows
+
+  ; ---------- PICK-UP ----------
+  set rows lput (formatted-row "pick-up" "call-count-within-decisions" true (assert-call-count-within-decisions "pick-up")) rows
+  set rows lput (formatted-row "pick-up" "call-count-matches-actions" true (assert-call-count-matches-actions "pick-up")) rows
+  set rows lput (formatted-row "pick-up" "gestatees-not-pick-up" true (assert-gestatees-not-pick-up)) rows
+
+  ; ---------- PUT-DOWN ----------
+  set rows lput (formatted-row "put-down" "call-count-within-decisions" true (assert-call-count-within-decisions "put-down")) rows
+  set rows lput (formatted-row "put-down" "call-count-matches-actions" true (assert-call-count-matches-actions "put-down")) rows
+  set rows lput (formatted-row "put-down" "gestatees-not-put-down" true (assert-gestatees-not-put-down)) rows
+
+  ; ---------- CLING-TO ----------
+  set rows lput (formatted-row "cling-to" "call-count-within-decisions" true (assert-call-count-within-decisions "cling-to")) rows
+  set rows lput (formatted-row "cling-to" "call-count-matches-actions" true (assert-call-count-matches-actions "cling-to")) rows
+  set rows lput (formatted-row "cling-to" "gestatees-not-cling-to" true (assert-gestatees-not-cling-to)) rows
+
+  ; ---------- SQUIRM-FROM ----------
+  set rows lput (formatted-row "squirm-from" "call-count-within-decisions" true (assert-call-count-within-decisions "squirm-from")) rows
+  set rows lput (formatted-row "squirm-from" "call-count-matches-actions" true (assert-call-count-matches-actions "squirm-from")) rows
+  set rows lput (formatted-row "squirm-from" "gestatees-not-squirm-from" true (assert-gestatees-not-squirm-from)) rows
+
+  ; ---------- CARRY ----------
+  set rows lput (formatted-row "carry" "call-count-matches-actions" true (assert-call-count-matches-actions "carry")) rows
+  set rows lput (formatted-row "carry" "pregnant-females-always-carry-gestatees" true (assert-pregnant-females-always-carry-gestatees)) rows
+  set rows lput (formatted-row "carry" "lactating-females-always-carry-infants" true (assert-lactating-females-always-carry-infants)) rows
+  set rows lput (formatted-row "carry" "all-infants-carried-by-someone" true (assert-all-infants-carried-by-someone)) rows
+  set rows lput (formatted-row "carry" "individuals-not-carrying-nobody-items" true (assert-individuals-not-carrying-nobody-items)) rows
+  set rows lput (formatted-row "carry" "not-any-individuals-in-multiple-carried-items-inventories" true (assert-not-any-individuals-in-multiple-carried-items-inventories)) rows
+
+  ; ---------- DROP ----------
+  set rows lput (formatted-row "drop" "adults-not-still-being-carried" true (assert-adults-not-still-being-carried)) rows
+
+  ; ---------- ATTACK ----------
+  set rows lput (formatted-row "attack" "call-count-within-decisions" true (assert-call-count-within-decisions "attack")) rows
+  set rows lput (formatted-row "attack" "call-count-matches-actions" true (assert-call-count-matches-actions "attack")) rows
+  set rows lput (formatted-row "attack" "gestatees-not-attack" true (assert-gestatees-not-attack)) rows
+
+  ; ---------- HARM ----------
+  set rows lput (formatted-row "harm" "calls-to-attack-greater-than-or-equal-to-calls-to-harm" true (assert-calls-to-attack-greater-than-or-equal-to-calls-to-harm)) rows
+  set rows lput (formatted-row "harm" "number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm" true (assert-number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm)) rows
+
+  ; ---------- HELP ----------
+  set rows lput (formatted-row "help" "call-count-within-decisions" true (assert-call-count-within-decisions "help")) rows
+  set rows lput (formatted-row "help" "call-count-matches-actions" true (assert-call-count-matches-actions "help")) rows
+  set rows lput (formatted-row "help" "gestatees-not-help" true (assert-gestatees-not-help)) rows
+
+  ; ---------- AID ----------
+  set rows lput (formatted-row "aid" "calls-to-help-greater-than-or-equal-to-calls-to-aid" true (assert-calls-to-help-greater-than-or-equal-to-calls-to-aid)) rows
+  set rows lput (formatted-row "aid" "number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid" true (assert-number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid)) rows
+
+  ; ---------- MATE-WITH ----------
+  set rows lput (formatted-row "mate-with" "call-count-within-decisions" true (assert-call-count-within-decisions "mate-with")) rows
+  set rows lput (formatted-row "mate-with" "call-count-matches-actions" true (assert-call-count-matches-actions "mate-with")) rows
+  set rows lput (formatted-row "mate-with" "calls-to-mate-with-non-zero-if-individual-born-timestep" true (assert-calls-to-mate-with-non-zero-if-individual-born-timestep)) rows
+
+  report rows
+end
+
+to-report run-runtime-verification-reproduction
+  let rows []
+
+  ; ---------- CONCEIVE-WITH ----------
+  set rows lput (formatted-row "conceive-with" "calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with" true (assert-calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with)) rows
+  set rows lput (formatted-row "conceive-with" "no-gestatees-infants-or-juveniles-offspring" true (assert-no-gestatees-infants-or-juveniles-offspring)) rows
+  set rows lput (formatted-row "conceive-with" "there-nonzero-number-individuals" true (assert-there-nonzero-number-individuals)) rows
+  set rows lput (formatted-row "conceive-with" "there-at-least-one-gestatee" true (assert-there-at-least-one-gestatee)) rows
+  set rows lput (formatted-row "conceive-with" "all-pregnant-females-gestatee-offspring" true (assert-all-pregnant-females-gestatee-offspring)) rows
+  set rows lput (formatted-row "conceive-with" "all-living-mothers-gestatees-pregnant" true (assert-all-living-mothers-gestatees-pregnant)) rows
+  set rows lput (formatted-row "conceive-with" "only-adult-females-can-pregnant" true (assert-only-adult-females-can-pregnant)) rows
+  set rows lput (formatted-row "conceive-with" "the-only-males-can-conceive-with-adults" true (assert-the-only-males-can-conceive-with-adults)) rows
+  set rows lput (formatted-row "conceive-with" "gestatees-not-conceive-with" true (assert-gestatees-not-conceive-with)) rows
+  set rows lput (formatted-row "conceive-with" "infants-not-conceive-with" true (assert-infants-not-conceive-with)) rows
+  set rows lput (formatted-row "conceive-with" "juveniles-not-conceive-with" true (assert-juveniles-not-conceive-with)) rows
+
+  ; ---------- INITIALIZE-FROM-PARENTS ----------
+  set rows lput (formatted-row "initialize-from-parents" "calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions" true (assert-calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions)) rows
+  set rows lput (formatted-row "initialize-from-parents" "all-individuals-identity-number" true (assert-all-individuals-identity-number)) rows
+  set rows lput (formatted-row "initialize-from-parents" "all-gestatees-hidden" true (assert-all-gestatees-hidden)) rows
+  set rows lput (formatted-row "initialize-from-parents" "new-gestatees-not-dead" true (assert-new-gestatees-not-dead)) rows
+  set rows lput (formatted-row "initialize-from-parents" "all-individuals-either-male-or-female" true (assert-all-individuals-either-male-or-female)) rows
+  set rows lput (formatted-row "initialize-from-parents" "individuals-non-negative-generation-number" true (assert-individuals-non-negative-generation-number)) rows
+  set rows lput (formatted-row "initialize-from-parents" "individuals-generation-number-one-more-than-mother" true (assert-individuals-generation-number-one-more-than-mother)) rows
+  set rows lput (formatted-row "initialize-from-parents" "all-gestatees-mother-initiated-birth-set-to-true" true (assert-all-gestatees-mother-initiated-birth-set-to-true)) rows
+  set rows lput (formatted-row "initialize-from-parents" "all-infants-mother-initiated-weaning-set-to-true" true (assert-all-infants-mother-initiated-weaning-set-to-true)) rows
+  set rows lput (formatted-row "initialize-from-parents" "all-individuals-natal-group-size-two-or-greater" true (assert-all-individuals-natal-group-size-two-or-greater)) rows
+  set rows lput (formatted-row "initialize-from-parents" "gestatees-not-adult-tracking-values-yet" true (assert-gestatees-not-adult-tracking-values-yet)) rows
+  set rows lput (formatted-row "initialize-from-parents" "every-individuals-group-identity" true (assert-every-individuals-group-identity)) rows
+
+  ; ---------- SETUP-CHROMOSOMES-FROM ----------
+  set rows lput (formatted-row "setup-chromosomes-from" "calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions" true (assert-calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions)) rows
+  set rows lput (formatted-row "setup-chromosomes-from" "individuals-roughly-half-related-to-mother" true (assert-individuals-roughly-half-related-to-mother)) rows
+
+  ; ---------- MUTATE-CHROMOSOMES ----------
+  set rows lput (formatted-row "mutate-chromosome" "calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome" true (assert-calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome)) rows
+
+  report rows
+end
+
+;====================================================================================================================================================
+; ASSERTION SUBROUTINES: Generic (parameterized, used across many subroutines)
+;====================================================================================================================================================
+; About a third of B3GET's old checks were the same two checks repeated for each subroutine:
+; "was this subroutine called too many times relative to how often it was decided on?" and "was
+; it called exactly once per completed action?" Rather than 79 near-identical functions, those
+; became these two, parameterized by the subroutine's name (the same pattern GenoScope uses for
+; e.g. assert-simulated-unique-reference-ids [breed-name]).
+
+to-report assert-call-count-within-decisions [ subroutine-name ]
+  ; True when a subroutine was not called more times than it was decided on. (Not every decision
+  ; results in a completed action, so calls can be less than or equal to decisions, but never more.)
+  report profiler:calls subroutine-name <= decision-count-for subroutine-name
+end
+
+to-report assert-call-count-matches-actions [ subroutine-name ]
+  ; True when a subroutine was called exactly once per completed action of that type.
+  report profiler:calls subroutine-name = action-count-for subroutine-name
+end
+
+;====================================================================================================================================================
+; ASSERTION SUBROUTINES: Unit Tests
+;====================================================================================================================================================
+
+to-report assert-generate-timestamp-not-empty
+  report length generate-timestamp > 0
+end
+
+to-report assert-generate-timestamp-alphanumeric
+  let candidate generate-timestamp
+  let valid-characters (list
+    "0" "1" "2" "3" "4" "5" "6" "7" "8" "9"
+    "A" "B" "C" "D" "E" "F" "G" "H" "I" "J" "K" "L" "M"
+    "N" "O" "P" "Q" "R" "S" "T" "U" "V" "W" "X" "Y" "Z")
+  report all? n-values (length candidate) [ i -> member? (substring candidate i (i + 1)) valid-characters ]
+end
+
+to-report assert-generate-timestamp-generates-unique-values
+  report generate-timestamp != generate-timestamp
+end
+
+;====================================================================================================================================================
+; ASSERTION SUBROUTINES: Setup Verification
+;====================================================================================================================================================
+; These are new (B3GET's old verification code didn't check setup state), adapted from
+; GenoScope's own setup-verification assertions where a workable equivalent exists in B3GET.
+
+to-report assert-model-version-is-a-non-empty-string
+  report is-string? model-version and length model-version > 0
+end
+
+to-report assert-simulation-id-is-a-non-empty-string
+  report is-string? simulation-id and length simulation-id > 0
+end
+
+to-report assert-path-to-experiment-is-set
+  report is-string? path-to-experiment and length path-to-experiment > 0
+end
+
+to-report assert-population-exists-after-setup
+  report count anima1z > 0
+end
+
+to-report assert-all-individuals-within-world-boundaries
+  report not any? anima1s with [ xcor < min-pxcor or xcor > max-pxcor or ycor < min-pycor or ycor > max-pycor ]
+end
+
+to-report assert-all-labels-are-valid
+  report all? turtles [ is-string? label or label = "" ]
+end
+
+;====================================================================================================================================================
+; ASSERTION SUBROUTINES: Runtime Verification (ported 1:1 from the old verification code below)
+;====================================================================================================================================================
+
+; ===== Core Simulation Loop =====
+
+; ---------------------------------------------------------------------------------------------------------
+; GO
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-either-gestatee-infant-juvenile-or-adult
+  report not any? anima1z with [ life.history != "gestatee" and 
+    life.history != "infant" and life.history != "juvenile" and life.history != "adult" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; MODEL STRUCTURE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-not-any-individuals-with-negative-energy-supply
+  report not any? anima1z with [ energy.supply < 0 ]
+end
+
+to-report assert-there-population-level-variation-in-body-size
+  report standard-deviation [body.size] of anima1z > 0
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; PLANTS-UPDATE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-plants-only-updated-once-timestep
+  report profiler:calls "plants-update" = 1
+end
+
+to-report assert-no-plants-energy-supply-exceeds-maximum-allowed
+  report not any? patches with [ penergy.supply > pterminal.energy ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; DETERIORATE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-deteriorate-same-as-non-decayed-individuals
+  report profiler:calls "deteriorate" = ( count anima1s with [ not fully.decayed ] + count anima1s with [ ticks.at.death = ticks ] )
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; UPDATE-APPEARANCE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-body-size-between-0-and-1
+  report not any? anima1z with [ size > 1 or size < 0 ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; GET-SHAPE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-female-individuals-circle-shaped
+  report not any? anima1z with [ age.in.ticks > 0 and biological.sex = "female" and not member? "circle" shape ]
+end
+
+to-report assert-all-male-individuals-triangle-shaped
+  report not any? anima1z with [ age.in.ticks > 0 and biological.sex = "male" and not member? "triangle" shape ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; DO-ACTIONS
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-actions-same-as-number-living-individuals
+  report profiler:calls "do-actions" = count anima1z
+end
+
+to-report assert-individuals-not-completed-actions-with-energy-0
+  report not any? anima1z with [ length actions.completed > 0 and energy.supply = 0 ]
+end
+
+to-report assert-there-no-actions-can-completed-with-0-cost
+  report length ( filter [ i -> i = 0 ] map [ j -> last j ] actions-completed-this-timestep ) > 0
+end
+
+to-report assert-dead-individuals-not-completed-any-actions
+  report not any? anima1z with [ not is.alive and length actions.completed > 0 ]
+end
+
+to-report assert-not-any-living-individuals-higher-energy-cost-than-energy-gains
+  report not any? anima1z with [ generation.number > 0 and ( precision total.energy.gains 5 < precision total.energy.cost 5 )]
+end
+
+; ===== Perception and Decision-Making =====
+
+; ---------------------------------------------------------------------------------------------------------
+; CONSIDER-ENVIRONMENT
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-individual-calls-to-consider-environment-same-number-as-living-individuals
+  report profiler:calls "consider-environment" = count anima1z
+end
+
+to-report assert-there-not-any-individuals-not-anima1s
+  report not any? turtles with [ breed != anima1s ]
+end
+
+to-report assert-not-any-individuals-with-no-day-perception-can-see-environment-during-day
+  report ifelse-value ( solar-status = "DAY" ) [ not any? anima1z with [ day.perception = 0 and is-list? my.environment and length my.environment > 2 ] ] [ true ]
+end
+
+to-report assert-not-any-individuals-with-no-night-perception-can-see-environment-during-night
+  report ifelse-value ( solar-status = "NIGHT" ) [ not any? anima1z with [ night.perception = 0 and is-list? my.environment and length my.environment > 2 ] ] [ true ]
+end
+
+to-report assert-not-any-individuals-with-no-visual-range-can-see-environment
+  report not any? anima1z with [ visual.range = 0 and is-list? my.environment and length my.environment > 2 ]
+end
+
+to-report assert-not-any-individuals-with-no-visual-angle-can-see-environment
+  report not any? anima1z with [ visual.angle = 0 and is-list? my.environment and length my.environment > 2 ]
+end
+
+to-report assert-gestatees-can-always-see-living-mothers
+  report not any? anima1z with [ life.history = "gestatee" and my.mother != nobody and [is.alive] of my.mother = true and not member? my.mother my.environment ]
+end
+
+to-report assert-individuals-alive-can-see-carried-offpsring
+  report not any? anima1z with [ is.alive and any? my-offspring with [ member? self [carried.items] of myself and not member? self [my.environment] of myself ] ]
+end
+
+to-report assert-there-no-duplicates-in-my-environment
+  report not any? anima1z with [ length remove-duplicates my.environment < length my.environment ]
+end
+
+to-report assert-dead-individuals-not-anything-in-my-environment
+  report not any? anima1z with [ not is.alive and length my.environment > 0 ]
+end
+
+to-report assert-not-any-fully-decayed-individuals-in-someones-my-environment
+  report not any? anima1s with [ fully.decayed and member? self [my.environment] of anima1z ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; MAKE-DECISIONS
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-every-individuals-alive-decision-vectors
+  report not any? anima1z with [ decision.vectors = [] or decision.vectors = 0 ]
+end
+
+to-report assert-dead-individuals-not-any-decision-vectors
+  report not any? anima1z with [ not is.alive and is-list? decision.vectors and length decision.vectors > 0 ]
+end
+
+to-report assert-gestatees-not-target-non-maternal-others
+  report not any? anima1z with [ life.history = "gestatee" and any? my-targets with [ self != myself and self != [my.mother] of myself ] ]
+end
+
+to-report assert-no-male-individuals-can-see-gestatee
+  report not any? anima1z with [ biological.sex = "male" and any? my-targets with [ life.history = "gestatee" and self != myself ]]
+end
+
+to-report assert-no-female-individuals-can-see-gestatee-isnt-own-offspring
+  report not any? anima1z with [ life.history = "female" and any? my-targets with [ life.history = "gestatee" and my.mother != myself ]]
+end
+
+; ===== Trait Calculations =====
+
+; ---------------------------------------------------------------------------------------------------------
+; SUVIVAL-CHANCE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-survival-chance-between-zero-and-one
+  report not any? anima1z with [ survival.chance < 0 or survival.chance > 1 ]
+end
+
+to-report assert-there-not-any-individuals-low-survival-chance-and-alive
+  report not any? anima1s with [ survival.chance < 0.95 and is.alive = true ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; BODY-SIZE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-body-size-between-zero-and-one
+  report not any? anima1z with [ body.size < 0 or body.size > 1 ]
+end
+
+to-report assert-infants-larger-than-gestatees
+  report (ifelse-value ( any? anima1z with [ life.history = "infant" ] ) 
+    [ mean [body.size] of anima1z with [ life.history = "infant" ]] [1] ) >= 
+    (ifelse-value ( any? anima1z with [ life.history = "gestatee" ] ) 
+      [ mean [body.size] of anima1z with [ life.history = "gestatee"]] [0] )
+end
+
+to-report assert-juveniles-larger-than-infants
+  report ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) 
+    [ mean [body.size] of anima1z with [ life.history = "juvenile" ]] [1]) >= 
+    (ifelse-value ( any? anima1z with [ life.history = "infant" ] ) 
+      [mean [body.size] of anima1z with [ life.history = "infant"]] [0] )
+end
+
+to-report assert-adults-larger-than-juveniles
+  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ] ) 
+    [ mean [body.size] of anima1z with [ life.history = "adult" ]][1]) >= 
+    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) 
+      [mean [body.size] of anima1z with [ life.history = "juvenile"]] [0] )
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; BODY-SHADE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-body-shade-between-zero-and-one
+  report not any? anima1z with [ body.shade < 0 or body.shade > 1 ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; VISUAL-RANGE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-agents-visual-range-between-zero-and-one
+  report not any? anima1z with [ visual.range < 0 or visual.range > 1 ]
+end
+
+to-report assert-adults-higher-visual-range-than-younger-individuals
+  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
+    [mean [visual.range] of anima1z with [ life.history = "adult" ]][0]) >= 
+    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] ) 
+      [mean [visual.range] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; VISUAL-ANGLE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-visual-angle-between-zero-and-one
+  report not any? anima1z with [ visual.angle < 0 or visual.angle > 1 ]
+end
+
+to-report assert-adults-higher-visual-angle-than-younger-individuals
+  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
+    [mean [visual.angle] of anima1z with [ life.history = "adult" ]][0]) >= 
+    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] )
+      [mean [visual.angle] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; DAY-PERCEPTION
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-day-perception-between-zero-and-one
+  report not any? anima1z with [ day.perception < 0 or day.perception > 1 ]
+end
+
+to-report assert-adults-more-day-perceptive-than-younger-individuals
+  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
+    [mean [day.perception] of anima1z with [ life.history = "adult" ]][0]) >= 
+    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] ) 
+      [mean [day.perception] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; NIGHT-PERCEPTION
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-agents-night-perception-between-zero-and-one
+  report not any? anima1z with [ night.perception < 0 or night.perception > 1 ]
+end
+
+to-report assert-adults-more-night-perceptive-than-younger-individuals
+  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
+    [mean [night.perception] of anima1z with [ life.history = "adult" ]][0]) >= 
+    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] ) 
+      [mean [night.perception] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; CONCEPTION-CHANCE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-conception-chance-between-zero-and-one
+  report not any? anima1z with [ conception.chance < 0 or conception.chance > 1 ]
+end
+
+to-report assert-adults-higher-conception-chance-than-non-adults
+  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ] ) 
+    [mean [conception.chance] of anima1z with [ life.history = "adult" ]][0] ) > ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) 
+    [mean [conception.chance] of anima1z with [ life.history = "juvenile"]] [0] )
+end
+
+to-report assert-adults-with-offspring-non-zero-conception-chance
+  report not any? anima1z with [ count my-offspring > 0 and conception.chance = 0 ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; BITE-CAPACITY
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-bite-capacity-between-zero-and-one
+  report not any? anima1z with [ bite.capacity < 0 or bite.capacity > 1 ]
+end
+
+to-report assert-juveniles-and-adults-non-zero-bite-capacity
+  report not any? anima1z with [ ( life.history = "juvenile" or life.history = "adult" ) and bite.capacity = 0 ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; MUTATION-CHANCE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-mutation-chance-between-zero-and-one
+  report not any? anima1z with [ mutation.chance < 0 or mutation.chance > 1 ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; SEX-RATIO
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-sex-ratio-preference-between-zero-and-one
+  report not any? anima1z with [ sex.ratio < 0 or sex.ratio > 1 ]
+end
+
+to-report assert-there-some-female-individuals
+  report any? anima1z with [ biological.sex = "female" ]
+end
+
+to-report assert-there-some-male-individuals
+  report any? anima1z with [ biological.sex = "male" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; LITTER-SIZE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-litter-size-index-between-zero-and-one
+  report not any? anima1z with [ litter.size < 0 or litter.size > 1 ]
+end
+
+; ===== Movement and Signaling =====
+
+; ---------------------------------------------------------------------------------------------------------
+; MOVE-TOWARD
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-move-toward-less-than-or-equal-to-number-decisions
+  report profiler:calls "move-toward" <= ( decision-count-for "move-toward" + decision-count-for "move-away-from" )
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; GO-FORWARD
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-gestatees-not-move-forward
+  report not any? anima1z with [ life.history = "gestatee" and my-actions-include "went-forward" ]
+end
+
+to-report assert-individuals-travel-more-as-they-get-older
+  let mean-infant-travel-distance (ifelse-value ( any? anima1z with [ life.history = "infant" ]) [ mean [distance.traveled] of anima1z with [ life.history = "infant" ]] [0])
+  let mean-juvenile-travel-distance (ifelse-value ( any? anima1z with [ life.history = "juvenile" ]) [ mean [distance.traveled] of anima1z with [ life.history = "juvenile" ]] [0] )
+  let mean-adult-travel-distance (ifelse-value ( any? anima1z with [ life.history = "adult" ]) [ mean [distance.traveled] of anima1z with [ life.history = "adult" ]] [0] )
+  report mean-infant-travel-distance <= mean-juvenile-travel-distance and mean-juvenile-travel-distance <= mean-adult-travel-distance
+end
+
+to-report assert-individuals-traveled-forward-travel-distance-greater-than-0
+  report not any? anima1z with [ distance.traveled = 0 and my-actions-include "went-forward" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; HIDE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-individuals-hidden-not-seen-by-others
+  report not any? anima1z with [ life.history != "gestatee" and hidden? and member? self ( reduce sentence [my.environment] of other anima1z ) ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; REST
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-no-one-resting-and-performing-actions-only-done-when-not-resting
+  report not any? anima1z with [ is.resting and not last-actions-include "rest" 
+    and ( last-actions-include "move-toward" or last-actions-include "move-away-from" or last-actions-include "turn-right" 
+      or last-actions-include "turn-left" or last-actions-include "go-forward" or last-actions-include "set-heading" 
+      or last-actions-include "set-heading-random" or last-actions-include "hide" or last-actions-include "supply-to" 
+      or last-actions-include "demand-from" or last-actions-include "eat" or last-actions-include "join" 
+      or last-actions-include "leave" or last-actions-include "recruit" or last-actions-include "expel" 
+      or last-actions-include "pick-up" or last-actions-include "put-down" or last-actions-include "cling-to" 
+      or last-actions-include "squirm-from" or last-actions-include "help" or last-actions-include "hurt" or last-actions-include "mate-with" ) ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; SIGNALING
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-yellow-chance-between-zero-and-one
+  report not any? anima1z with [ yellow.chance < 0 or yellow.chance > 1 ]
+end
+
+to-report assert-all-individuals-red-chance-between-zero-and-one
+  report not any? anima1z with [ red.chance < 0 or red.chance > 1 ]
+end
+
+to-report assert-all-individuals-blue-chance-between-zero-and-one
+  report not any? anima1z with [ blue.chance < 0 or blue.chance > 1 ]
+end
+
+; ===== Life-History Transitions =====
+
+; ---------------------------------------------------------------------------------------------------------
+; CHECK-INFANCY
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-infancy-chance-between-zero-and-one
+  report not any? anima1z with [ infancy.chance < 0 or infancy.chance > 1 ]
+end
+
+to-report assert-other-individuals-higher-infancy-chance-than-gestatees
+  report (ifelse-value ( any? anima1z with [ life.history != "gestatee" ] ) 
+    [ mean [infancy.chance] of anima1z with [ life.history != "gestatee" ]] [0] ) > 
+    (ifelse-value ( any? anima1z with [ life.history = "gestatee" ] ) [ mean [infancy.chance] of anima1z with [ life.history = "gestatee"]] [0] )
+end
+
+to-report assert-infants-not-check-infancy
+  report not any? anima1z with [ life.history = "infant" and my-actions-include "check-infancy" and label != "i" ]
+end
+
+to-report assert-juveniles-not-check-infancy
+  report not any? anima1z with [ life.history = "juvenile" and my-actions-include "check-infancy" ]
+end
+
+to-report assert-adults-not-check-infancy
+  report not any? anima1z with [ life.history = "adult" and my-actions-include "check-infancy" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; CHECK-BIRTH
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-birthing-chance-between-zero-and-one
+  report not any? anima1z with [ birthing.chance < 0 or birthing.chance > 1 ]
+end
+
+to-report assert-pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals
+  report (ifelse-value ( any? anima1z with [ fertility.status = "pregnant" ] ) 
+    [ mean [birthing.chance] of anima1z with [ fertility.status = "pregnant" ]] [0] ) >= 
+    (ifelse-value ( any? anima1z with [ fertility.status != "pregnant" ] ) 
+      [ mean [birthing.chance] of anima1z with [ fertility.status != "pregnant" ]] [0] )
+end
+
+to-report assert-there-at-least-one-pregnant-individual
+  report count anima1z with [ fertility.status = "pregnant" ] > 0
+end
+
+to-report assert-infants-not-check-birth
+  report not any? anima1z with [ life.history = "infant" and my-actions-include "check-birth" ]
+end
+
+to-report assert-juveniles-not-check-birth
+  report not any? anima1z with [ life.history = "juvenile" and my-actions-include "check-birth" ]
+end
+
+to-report assert-adult-males-not-check-birth
+  report not any? anima1z with [ life.history = "adult" and biological.sex = "male" and my-actions-include "check-birth" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; GIVE-BIRTH
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-give-birth-equal-to-calls-to-update-to-infant
+  report profiler:calls "give-birth" = profiler:calls "update-to-infant"
+end
+
+to-report assert-not-any-individuals-not-adult-females-and-give-birth
+  report not any? anima1z with [ my-actions-include "give-birth" and biological.sex != "female" and life.history != "adult" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; UPDATE-TO-INFANT
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-there-at-least-one-infant
+  report count anima1z with [ life.history = "infant" ] > 0
+end
+
+to-report assert-infants-timestamp-for-infancy
+  report not any? anima1z with [ generation.number > 0 and ticks.at.birth = 0 and life.history = "infant" ]
+end
+
+to-report assert-individuals-signal-when-they-turned-from-gestatee-to-infant
+  report not any? anima1z with [ label = "i" and ( ticks.at.birth - ticks.at.conception != age.in.ticks ) ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; CHECK-JUVENILITY
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-individuals-juvenility-chance-between-zero-and-one
+  report not any? anima1z with [ juvenility.chance < 0 or juvenility.chance > 1 ]
+end
+
+to-report assert-adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees
+  report (ifelse-value ( any? anima1z with [ life.history != "adult" or life.history != "juvenile" ] ) 
+    [ mean [juvenility.chance] of anima1z with [ life.history != "adult" or life.history != "juvenile" ]] [0] ) >= 
+    (ifelse-value ( any? anima1z with [ life.history = "gestatee" or life.history = "infant" ] ) 
+      [ mean [juvenility.chance] of anima1z with [ life.history = "gestatee" or life.history = "infant" ]] [0] )
+end
+
+to-report assert-juveniles-not-check-juvenility
+  report not any? anima1z with [ life.history = "juvenile" and my-actions-include "check-juvenility" and label != "j" ]
+end
+
+to-report assert-adults-not-check-juvenility
+  report not any? anima1z with [ life.history = "adult" and my-actions-include "check-juvenility" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; CHECK-WEANING
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-there-at-least-one-lactating-female
+  let any-lactating-females any? anima1z with [ fertility.status = "lactating" ]
+  report any-lactating-females
+end
+
+to-report assert-all-individuals-weaning-chance-between-zero-and-one
+  report not any? anima1z with [ weaning.chance < 0 or weaning.chance > 1 ]
+end
+
+to-report assert-there-no-gestatees-with-lactating-mother
+  report not any? anima1z with [ life.history = "gestatee" and [fertility.status] of my.mother = "lactating" ]
+end
+
+to-report assert-all-mothers-infants-lactating
+  report not any? anima1z with [ fertility.status != "lactating" and any? anima1z with [ life.history = "infant" and my.mother = myself ] ]
+end
+
+to-report assert-there-no-gestatees-with-mothers-not-pregnant
+  report not any? anima1z with [ life.history = "gestatee" and my.mother != nobody and [fertility.status] of my.mother != "pregnant" ]
+end
+
+to-report assert-only-adult-females-lactating
+  report not any? anima1z with [ fertility.status = "lactating" and ( life.history != "adult" or biological.sex = "male" ) ]
+end
+
+to-report assert-lactating-individuals-higher-weaning-chance-than-non-lactating-agents
+  report (ifelse-value ( any? anima1z with [ fertility.status = "lactating" ] ) [ mean [weaning.chance] of anima1z with [ fertility.status = "lactating" ]] [0] ) >= 
+    (ifelse-value ( any? anima1z with [ fertility.status != "lactating" ] ) [ mean [weaning.chance] of anima1z with [ fertility.status != "lactating" ]] [0] )
+end
+
+to-report assert-individuals-not-lactating-not-check-weaning
+  report not any? anima1z with [ fertility.status != "lactating" and my-actions-include "check-weaning" ]
+end
+
+to-report assert-infants-not-check-weaning
+  report not any? anima1z with [ life.history = "infant" and my-actions-include "check-weaning" ]
+end
+
+to-report assert-juveniles-not-check-weaning
+  report not any? anima1z with [ life.history = "juvenile" and my-actions-include "check-weaning" ]
+end
+
+to-report assert-adult-males-not-check-weaning
+  report not any? anima1z with [ life.history = "adult" and biological.sex = "male" and my-actions-include "check-weaning" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; WEAN-OFFSPRING
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-wean-offspring-equal-to-call-to-update-to-juvenile
+  report profiler:calls "wean-offspring" = profiler:calls "update-to-juvenile"
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; UPDATE-TO-JUVENILE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-there-at-least-one-juvenile
+  report count anima1z with [ life.history = "juvenile" ] > 0
+end
+
+to-report assert-juveniles-timestamp-for-juvenility
+  report not any? anima1z with [ generation.number > 0 and ticks.at.weaning = 0 and life.history = "juvenile" ]
+end
+
+to-report assert-individuals-signal-when-they-turned-from-infant-to-juvenile
+  report not any? anima1z with [ label = "j" and ( ticks.at.weaning - ticks.at.conception != age.in.ticks ) ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; CHECK-ADULTHODD
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-adulthood-chance-between-zero-and-one
+  report not any? anima1z with [ adulthood.chance < 0 or adulthood.chance > 1 ]
+end
+
+to-report assert-adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees
+  report (ifelse-value ( any? anima1z with [ life.history = "adult" ] ) [ mean [adulthood.chance] of anima1z with [ life.history = "adult" ]] [0] ) > 
+    (ifelse-value ( any? anima1z with [ life.history = "gestatee" or life.history = "infant" or life.history = "juvenile" ] ) 
+      [ mean [adulthood.chance] of anima1z with [ life.history = "gestatee" or life.history = "infant" or life.history = "juvenile"]] [0] )
+end
+
+to-report assert-all-individuals-older-than-juvenile-not-check-adulthood
+  report not any? anima1z with [ life.history = "adult" and my-actions-include "check-adulthood" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; UPDATE-TO-ADULT
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-there-at-least-one-adult
+  report count anima1z with [ life.history = "adult" ] > 0
+end
+
+to-report assert-all-adult-females-one-fertility-options
+  report not any? anima1z with [ life.history = "adult" and biological.sex = "female" and 
+    (fertility.status != "cycling" and fertility.status != "pregnant" and fertility.status != "lactating") ]
+end
+
+to-report assert-there-no-individuals-fertility-status-not-adult-females
+  report not any? anima1z with [ biological.sex = "female" and life.history = "adult" and fertility.status = " " ]
+end
+
+to-report assert-only-adult-females-can-cycling
+  report not any? anima1z with [ ( life.history != "adult" or biological.sex = "male" ) and fertility.status = "cycling" ]
+end
+
+to-report assert-cycling-females-not-any-infants
+  report not any? anima1z with [ fertility.status = "cycling" and any? anima1z with [ life.history = "infant" and my.mother = myself ]]
+end
+
+to-report assert-cycling-females-not-any-gestatees
+  report not any? anima1z with [ fertility.status = "cycling" and any? anima1z with [ life.history = "gestatee" and my.mother = myself ]]
+end
+
+to-report assert-adults-timestamp-for-adulthood
+  report not any? anima1z with [ generation.number > 0 and ticks.at.sexual.maturity = 0 and life.history = "adult" ]
+end
+
+to-report assert-individuals-signal-when-they-turned-from-juvenile-to-adult
+  report not any? anima1z with [ label = "a" and ( ticks.at.sexual.maturity - ticks.at.conception != age.in.ticks ) ]
+end
+
+to-report assert-only-adults-non-zero-values-for-adult-tracking-variables
+  report not any? anima1z with [ 
+    ( life.history = "gestatee" or life.history = "infant" or life.history = "juvenile" ) 
+    and ( adult.survival.chance > 0 or adult.body.size > 0 or adult.body.shade > 0 or adult.energy.supply > 0
+      or adult.bite.capacity > 0 or adult.mutation.chance > 0 or adult.sex.ratio > 0 or adult.litter.size > 0 
+      or adult.conception.chance > 0 or adult.visual.range > 0 or adult.visual.angle > 0 
+      or adult.day.perception > 0 or adult.night.perception > 0 
+      or adult.yellow.chance > 0 or adult.red.chance > 0 or adult.blue.chance > 0 )]
+end
+
+; ===== Resource Sharing =====
+
+; ---------------------------------------------------------------------------------------------------------
+; SUPPLY-TO
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-individuals-not-pregnant-or-lactating-not-supply-to-other-agents
+  report not any? anima1z with [ ( fertility.status != "pregnant" and fertility.status != "lactating" ) and my-actions-include "supply-to" ]
+end
+
+to-report assert-infants-not-supply-to
+  report not any? anima1z with [ life.history = "infant" and my-actions-include "supply-to" ]
+end
+
+to-report assert-juveniles-not-supply-to
+  report not any? anima1z with [ life.history = "juvenile" and my-actions-include "supply-to" ]
+end
+
+to-report assert-adult-males-not-supply-to
+  report not any? anima1z with [ life.history = "adult" and biological.sex = "male" and my-actions-include "supply-to" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; DEMAND-FROM
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-individuals-not-gestatee-or-infant-not-demand-from-other-individuals
+  report not any? anima1z with [ ( life.history != "gestatee" and life.history != "infant" ) and my-actions-include "demand-from" ]
+end
+
+to-report assert-juveniles-not-demand-from
+  report not any? anima1z with [ life.history = "juvenile" and my-actions-include "demand-from" ]
+end
+
+to-report assert-adults-not-demand-from
+  report not any? anima1z with [ life.history = "adult" and my-actions-include "demand-from" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; EAT
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-all-individuals-positive-non-zero-energy-supply
+  report not any? anima1z with [ energy.supply < 0 ]
+end
+
+to-report assert-all-individuals-younger-than-juvenile-not-eat
+  report not any? anima1z with [ ( life.history = "gestatee" or life.history = "infant" ) and my-actions-include "eat" ]
+end
+
+to-report assert-individuals-gain-more-from-foraging-as-they-get-older
+  let gestatee-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "gestatee" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "gestatee" ]] [0] )
+  let infant-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "infant" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "infant" ]] [0] )
+  let juvenile-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "juvenile" ] ] [0] )
+  let adult-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "adult" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "adult" ] ] [0] )
+  report gestatee-foraging-gains <= infant-foraging-gains and infant-foraging-gains <= juvenile-foraging-gains and juvenile-foraging-gains <= adult-foraging-gains
+end
+
+; ===== Social Behavior =====
+
+; ---------------------------------------------------------------------------------------------------------
+; JOIN-GROUP
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-join-group-less-than-or-equal-to-number-actions
+  report profiler:calls "join-group" <= action-count-for "join-group"
+end
+
+to-report assert-gestatees-not-join-groups
+  report not any? anima1z with [ life.history = "gestatee" and my-actions-include "join-group" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; LEAVE-GROUP
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-leave-group-less-than-or-equal-to-number-actions
+  report profiler:calls "leave-group" <= action-count-for "leave-group"
+end
+
+to-report assert-gestatees-not-leave-groups
+  report not any? anima1z with [ life.history = "gestatee" and my-actions-include "leave-group" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; PICK-UP
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-gestatees-not-pick-up
+  report not any? anima1z with [ life.history = "gestatee" and my-actions-include "pick-up" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; PUT-DOWN
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-gestatees-not-put-down
+  report not any? anima1z with [ life.history = "gestatee" and my-actions-include "put-down" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; CLING-TO
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-gestatees-not-cling-to
+  report not any? anima1z with [ life.history = "gestatee" and my-actions-include "cling-to" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; SQUIRM-FROM
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-gestatees-not-squirm-from
+  report not any? anima1z with [ life.history = "gestatee" and my-actions-include "squirm-from" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; CARRY
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-pregnant-females-always-carry-gestatees
+  report not any? anima1z with [ fertility.status = "pregnant" and 
+    any? my-offspring with [ is.alive and life.history = "gestatee" and not member? self [carried.items] of myself ] ]
+end
+
+to-report assert-lactating-females-always-carry-infants
+  report not any? anima1z with [ fertility.status = "lactating" and 
+    any? my-offspring with [ is.alive and life.history = "infant" and not member? self [carried.items] of myself ] ]
+end
+
+to-report assert-all-infants-carried-by-someone
+  report not any? anima1z with [ life.history = "infant" and 
+    my.mother != nobody and [is.alive] of my.mother and not member? self [carried.items] of my.mother ]
+end
+
+to-report assert-individuals-not-carrying-nobody-items
+  report not any? anima1z with [ member? nobody carried.items ]
+end
+
+to-report assert-not-any-individuals-in-multiple-carried-items-inventories
+  report not any? anima1z with [ count anima1z with [ member? myself carried.items ] > 1 ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; DROP
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-adults-not-still-being-carried
+  report not any? anima1z with [ life.history = "adult" and my.mother != nobody and member? self [carried.items] of my.mother ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; ATTACK
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-gestatees-not-attack
+  report not any? anima1z with [ life.history = "gestatee" and my-actions-include "attack" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; HARM
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-attack-greater-than-or-equal-to-calls-to-harm
+  report profiler:calls "attack" >= profiler:calls "harm"
+end
+
+to-report assert-number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm
+  report action-count-for "attack" >= action-count-for "harm"
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; HELP
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-gestatees-not-help
+  report not any? anima1z with [ life.history = "gestatee" and my-actions-include "help" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; AID
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-help-greater-than-or-equal-to-calls-to-aid
+  report profiler:calls "help" >= profiler:calls "aid"
+end
+
+to-report assert-number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid
+  report action-count-for "help" >= action-count-for "aid"
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; MATE-WITH
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-mate-with-non-zero-if-individual-born-timestep
+  report ifelse-value ( any? anima1z with [ life.history = "gestatee" and age.in.ticks = 0 ] ) [ profiler:calls "mate-with" > 0 ] [ true ]
+end
+
+; ===== Reproduction and Genetics =====
+
+; ---------------------------------------------------------------------------------------------------------
+; CONCEIVE-WITH
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with
+  report profiler:calls "conceive-with" <= profiler:calls "mate-with"
+end
+
+to-report assert-no-gestatees-infants-or-juveniles-offspring
+  report not any? anima1z with [ ( life.history = "gestatee" or life.history = "infant" or life.history = "juvenile" ) and any? my-offspring ]
+end
+
+to-report assert-there-nonzero-number-individuals
+  report count anima1z > 0
+end
+
+to-report assert-there-at-least-one-gestatee
+  report count anima1z with [ life.history = "gestatee" ] > 0
+end
+
+to-report assert-all-pregnant-females-gestatee-offspring
+  report not any? anima1z with [ fertility.status = "pregnant" and not any? my-offspring with [ life.history = "gestatee" ] ]
+end
+
+to-report assert-all-living-mothers-gestatees-pregnant
+  report not any? anima1z with [ life.history = "gestatee" and my.mother != nobody and [fertility.status] of my.mother != "pregnant" ]
+end
+
+to-report assert-only-adult-females-can-pregnant
+  report not any? anima1z with [ not ( life.history = "adult" and biological.sex = "female" ) and fertility.status = "pregnant" ]
+end
+
+to-report assert-the-only-males-can-conceive-with-adults
+  report not any? anima1z with [ biological.sex = "male" and life.history != "adult" and my-actions-include "conceive-with" ]
+end
+
+to-report assert-gestatees-not-conceive-with
+  report not any? anima1z with [ life.history = "gestatee" and my-actions-include "conceive-with" ]
+end
+
+to-report assert-infants-not-conceive-with
+  report not any? anima1z with [ life.history = "infant" and my-actions-include "conceive-with" ]
+end
+
+to-report assert-juveniles-not-conceive-with
+  report not any? anima1z with [ life.history = "juvenile" and my-actions-include "conceive-with" ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; INITIALIZE-FROM-PARENTS
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions
+  report profiler:calls "initialize-from-parents" <= action-count-for "conceive-with"
+end
+
+to-report assert-all-individuals-identity-number
+  report not any? anima1z with [ not is-number? my.identity or my.identity = 0 ]
+end
+
+to-report assert-all-gestatees-hidden
+  report not any? anima1z with [ life.history = "gestatee" and hidden? = false ]
+end
+
+to-report assert-new-gestatees-not-dead
+  report not any? anima1z with [ age.in.ticks = 0 and is.alive = false ]
+end
+
+to-report assert-all-individuals-either-male-or-female
+  report not any? anima1z with [ biological.sex != "male" and biological.sex != "female" ]
+end
+
+to-report assert-individuals-non-negative-generation-number
+  report not any? anima1z with [ generation.number < 0 ]
+end
+
+to-report assert-individuals-generation-number-one-more-than-mother
+  report not any? anima1z with [ generation.number > 0 and my.mother != nobody and generation.number != [generation.number] of my.mother + 1 ]
+end
+
+to-report assert-all-gestatees-mother-initiated-birth-set-to-true
+  report not any? anima1z with [ life.history = "gestatee" and mother.initiated.birth = "false" ]
+end
+
+to-report assert-all-infants-mother-initiated-weaning-set-to-true
+  report not any? anima1z with [ life.history = "infant" and mother.initiated.weaning = "false" ]
+end
+
+to-report assert-all-individuals-natal-group-size-two-or-greater
+  report not any? anima1z with [ generation.number > 0 and natal.group.size <= 1 ]
+end
+
+to-report assert-gestatees-not-adult-tracking-values-yet
+  report not any? anima1z with [ life.history = "gestatee" and 
+    ( ticks.at.birth > 0 or ticks.at.weaning > 0 
+      or ticks.at.sexual.maturity > 0 or ticks.at.death > 0 
+      or adult.body.size > 0 or adult.body.shade > 0 
+      or adult.visual.range > 0 or adult.mutation.chance > 0 
+      or adult.sex.ratio > 0 or adult.litter.size > 0 
+      or adult.conception.chance > 0 ) ]
+end
+
+to-report assert-every-individuals-group-identity
+  report not any? anima1z with [ not is-number? group.identity or group.identity = 0 ]
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; SETUP-CHROMOSOMES-FROM
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions
+  report ifelse-value ( not member? "no-evolution" model-structure  ) [ profiler:calls "setup-chromosomes-from" <= action-count-for "conceive-with" ] [ true ]
+end
+
+to-report assert-individuals-roughly-half-related-to-mother
+  let mean-mother-relatedness mean [ relatedness-with my.mother ] of anima1z with [ my.mother != nobody ]
+  report mean-mother-relatedness > 0.4 and mean-mother-relatedness < 0.6
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; MUTATE-CHROMOSOMES
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome
+  report profiler:calls "mutate-chromosome" = 2 * profiler:calls "setup-chromosomes-from"
+end
+
+
+; =================================================================================================================== ;
+;
+; ORIGINAL B3GET VERIFICATION CODE
+;
+; Preserved unchanged below. `generate-verification-tape` is still called from interface.nls and
+; results.nls, so it has to keep working exactly as before -- nothing below this line has been
+; modified. Once you've confirmed (by testing the new suite above) that a given old check has
+; been faithfully ported, delete that old check here. Once everything below is gone, this whole
+; block -- down to the closing marker -- can be deleted, along with this comment.
+;
+; =================================================================================================================== ;
+
+; =================================================================================================================== ;
+; © 2026 Regents of the University of Minnesota. All rights reserved.
+;
+; This program is shared under the terms and conditions of the GNU General Public License 2.0, License.
+; Further details about the GNU GPL 2.0 license are available in the license.txt file.
+; =================================================================================================================== ;
+
+; =================================================================================================================== ;
 ;                                                                 
 ;  dP     dP  88888888b  888888ba  dP  88888888b dP  a88888b.  .d888888  d888888P dP  .88888.  888888ba  
 ;  88     88  88         88    `8b 88  88        88 d8'   `88 d8'    88     88    88 d8'   `8b 88    `8b 
