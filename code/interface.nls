@@ -343,6 +343,8 @@ to command
     ( useful-commands = "reset-plants" ) [ reset-plants ]
     ( useful-commands = "save-world" ) [ record-world-command ]
     ( useful-commands = "import-world" ) [ import-world-command ]
+    ( useful-commands = "regression-test" ) [ regression-test ]
+    ( useful-commands = "regression-test-long" ) [ regression-test-long ]
     ( useful-commands = "dynamic-check" ) [ dynamic-verification ]
     ( useful-commands = "-- true" ) [ dynamic-verification ]
     ( useful-commands = "-- false" ) [ dynamic-verification ]
@@ -406,6 +408,8 @@ to help-me
     ( list "" )
     ( list "> VERIFICATION" )
     ( list "" )
+    ( list "regression-test : runs every test population through the verification checks and compares with BYTE (a few minutes)" )
+    ( list "regression-test-long : the same, with more seeds and ticks (much longer)" )
     ( list "dynamic-check : checks that simulation is performing within expected bounds" )
     ( list "-- true : only displays checks that return true" )
     ( list "-- false : only displays checks that return false" )

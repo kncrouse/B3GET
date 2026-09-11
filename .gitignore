@@ -20,3 +20,8 @@ metafile.csv
 setup-verification-log.csv
 runtime-verification-log.csv
 dynamic-verification.csv
+
+# Regression test output (regenerated on every run)
+regression-test-log.csv
+regression-test-long-log.csv
+regression-history.csv
