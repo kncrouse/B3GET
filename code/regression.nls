@@ -128,10 +128,9 @@ to run-regression-suite [ run-name seed-list ticks-per-fixture verify-every ]
       carefully [
         regression-setup-fixture this-fixture this-seed run-name
 
-        ; Setup checks, in GenoScope's order: the generic ones, then the import checks, then the
-        ; ones that belong to this input-file pair alone (systems.nls).
+        ; Setup checks, in GenoScope's order: run-setup-verification (which runs the import group
+        ; itself), then the checks that belong to this input-file pair alone.
         run-setup-verification
-        run-setup-verification-data
         run-system-setup-verification
         set fixture-rows ( sentence fixture-rows ( regression-tag-rows this-seed fixture-name "setup" setup-verification-log ) )
 
