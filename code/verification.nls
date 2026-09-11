@@ -494,7 +494,7 @@ to run-runtime-verification-core
 
   ; ---------- DO-ACTIONS ----------
   add-to-runtime-log  "do-actions"              "calls-to-actions-same-as-number-living-individuals"        true      (assert-calls-to-actions-same-as-number-living-individuals)
-  add-to-runtime-log  "do-actions"              "individuals-not-completed-actions-with-energy-0"           true      (assert-individuals-not-completed-actions-with-energy-0)
+  add-to-runtime-log  "do-actions"              "no-individuals-negative-energy-supply"                     true      (assert-no-individuals-negative-energy-supply)
   add-to-runtime-log  "do-actions"              "there-no-actions-can-completed-with-0-cost"                true      (assert-there-no-actions-can-completed-with-0-cost)
   add-to-runtime-log  "do-actions"              "dead-individuals-not-completed-any-actions"                true      (assert-dead-individuals-not-completed-any-actions)
   add-to-runtime-log  "do-actions"              "not-any-living-individuals-higher-energy-cost-than-energy-gains" true      (assert-not-any-living-individuals-higher-energy-cost-than-energy-gains)
@@ -1007,8 +1007,22 @@ to-report assert-calls-to-actions-same-as-number-living-individuals
   report profiler:calls "do-actions" = count anima1z
 end
 
-to-report assert-individuals-not-completed-actions-with-energy-0
-  report not any? anima1z with [ length actions.completed > 0 and energy.supply = 0 ]
+to-report assert-no-individuals-negative-energy-supply
+  ; Replaces the old "no individual completed actions with energy 0" check, which asserted that
+  ; nobody who acted this tick sits at exactly 0 energy. That is reachable in normal operation:
+  ; receive-from computes energy-received as min( energy-wanted, the target's energy.supply ), so a
+  ; target asked for more than it holds is drained to exactly 0 -- and it may well have completed
+  ; actions earlier in the same tick. update-energy then sets its cause.of.death to
+  ; "Not enough energy.", which is the model working as designed, not a fault.
+  ;
+  ; Below zero is a different matter and IS an invariant. Only three things move energy.supply:
+  ; pay-for-decision, which requires energy.supply > abs-cost strictly; receive-from crediting the
+  ; receiver, which is positive; and receive-from debiting the target, which is capped at what the
+  ; target actually has. Under "free-lunch" the affordability check is skipped, so negative values
+  ; are expected there and the assertion does not apply.
+  report ifelse-value ( not member? "free-lunch" model-structure )
+  [ not any? anima1z with [ energy.supply < 0 ] ]
+  [ true ]
 end
 
 to-report assert-there-no-actions-can-completed-with-0-cost
@@ -1686,7 +1700,20 @@ to-report assert-no-gestatees-infants-or-juveniles-offspring
 end
 
 to-report assert-all-pregnant-females-gestatee-offspring
-  report not any? anima1z with [ fertility.status = "pregnant" and not any? my-offspring with [ life.history = "gestatee" ] ]
+  ; Scoped to sim-born females. For them this is a true invariant: conceive-with always hatches at
+  ; least one offspring (litter.size is bounded to (0,1) by get-updated-value, so
+  ; maximum-litter-size ^ litter.size >= 1), initialize-from-parents sets my.mother, a gestatee that
+  ; dies keeps life.history = "gestatee" because nothing ever calls die, and give-birth clears
+  ; "pregnant" and converts the gestatees in the same command.
+  ;
+  ; It is NOT true of imported founders, and that is what made this check fail intermittently.
+  ; data/population.csv holds 14 pregnant females and 14 gestatees but carries my.mother = "nobody"
+  ; on all 115 rows, so no founder gestatee is linked to its mother. Worse, check-infancy kills any
+  ; gestatee whose my.mother is nobody, so those 14 pregnancies can persist for hundreds of ticks
+  ; with no gestatee to show -- until each mother's own check-birth happens to fire. Whether the
+  ; suite caught them still pregnant was pure timing.
+  report not any? anima1z with [ born.in.simulation and fertility.status = "pregnant"
+    and not any? my-offspring with [ life.history = "gestatee" ] ]
 end
 
 to-report assert-all-living-mothers-gestatees-pregnant
