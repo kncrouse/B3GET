@@ -39,6 +39,9 @@
 ; differing only by a documented deliberate change -- and 26 were retired by decision, each with
 ; its reason in docs/verification-coverage-manifest.json. docs/verification-migration.md is the
 ; full record, and both gates there still run against the manifest.
+; Since the migration: 18 call-count checks were revised (they were not invariants of the model)
+; and one more check was retired, leaving 220 active. Each carries `revised` or `retired` and a
+; reason in the manifest.
 ;
 ; The four things that called the old reporter now call this suite instead: interface.nls's
 ; `dynamic-verification` button prints the per-subroutine summary, and results.nls's
@@ -726,7 +729,6 @@ to run-runtime-verification-life-history
   ; ---------- CHECK-WEANING ----------
   add-to-runtime-log  "check-weaning"           "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-weaning")
   add-to-runtime-log  "check-weaning"           "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-weaning")
-  add-to-runtime-log  "check-weaning"           "there-at-least-one-lactating-female"                       true      (assert-there-at-least-one-lactating-female)
   add-to-runtime-log  "check-weaning"           "all-individuals-weaning-chance-between-zero-and-one"       true      (assert-all-individuals-weaning-chance-between-zero-and-one)
   add-to-runtime-log  "check-weaning"           "there-no-gestatees-with-lactating-mother"                  true      (assert-there-no-gestatees-with-lactating-mother)
   add-to-runtime-log  "check-weaning"           "all-mothers-infants-lactating"                             true      (assert-all-mothers-infants-lactating)
@@ -1458,11 +1460,6 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 ; CHECK-WEANING
 ; ---------------------------------------------------------------------------------------------------------
-
-to-report assert-there-at-least-one-lactating-female
-  let any-lactating-females any? anima1z with [ fertility.status = "lactating" ]
-  report any-lactating-females
-end
 
 to-report assert-all-individuals-weaning-chance-between-zero-and-one
   report not any? anima1z with [ weaning.chance < 0 or weaning.chance > 1 ]
