@@ -153,59 +153,216 @@ to print-log-summary
 end
 
 to run-full-verification-suite
-  set code-location "run-full-verification-suite"
+  ; GenoScope's entry point, and now B3GET's: unit tests, then every test file in turn, then the
+  ; summary. Identical to the regression-test button.
+  run-verification-suite "run-full-verification-suite" ( list 1 ) 20 5
+end
 
-  ; Clear output and reset logs
-  clear-output
-  reset-verification-logs
+to regression-test
+  ; Short: every test file, one seed, 20 ticks each, checked on tick 1 and every 5th afterwards.
+  run-verification-suite "regression-test" ( list 1 ) 20 5
+end
 
-  ; Unit testing
-  run-verification-unit-tests
+to regression-test-long
+  ; Thorough: three seeds, 300 ticks, checked on tick 1 and every 10th.
+  run-verification-suite "regression-test-long" ( list 1 2 3 ) 300 10
+end
 
-  ; TODO: once B3GET has test-data files to set up a simulation from (the empirical-data-import
-  ; / calibration pipeline), run-setup-verification and run-runtime-verification belong here too,
-  ; the way GenoScope's run-full-verification-suite calls run-test-file. For now, use
-  ; run-and-print-setup-verification / run-and-print-runtime-verification directly during an
-  ; actual simulation instead.
+to run-verification-suite [ run-name seed-list ticks-per-file verify-every ]
+  ; Runs the whole suite over every test file and reports the result three ways: a verdict and a
+  ; per-file table in the output area, the full row-by-row log in ../results/<run-name>-log.csv,
+  ; and one summary line appended to ../results/verification-history.csv so runs can be compared
+  ; over time.
+  ;
+  ; It replaces the current simulation, sets the population, genotype, path-to-experiment,
+  ; simulation-notes and plant sliders while it runs, and puts them back at the end. Halting it
+  ; midway leaves them set to the last test file's.
+  ;
+  ; Results are held in LOCAL variables because `setup` calls clear-all, which empties the
+  ; verification log globals between one test file and the next.
+  set code-location "run-verification-suite"
 
-  ; Summary printout
-  print-log-summary
+  let saved-settings ( list population genotype path-to-experiment simulation-notes
+    plant-annual-cycle plant-seasonality plant-daily-cycle plant-quality
+    plant-minimum-neighbors plant-maximum-neighbors )
+
+  let all-rows []
+  let file-reports []    ; ( list seed file status error-text checks-measured checks-failed seconds final-tick living-at-end )
+  let total-seconds 0
+
+  no-display
+  print ( word "---------- " run-name " started " date-and-time " ----------" )
+
+  ; Unit tests depend on no simulation, so they run once per suite rather than once per file.
+  carefully [
+    reset-setup-verification-log
+    run-verification-unit-tests
+    set all-rows ( sentence all-rows ( verification-tag-rows 0 "unit-tests" "unit" setup-verification-log ) )
+  ] [
+    set all-rows lput ( verification-error-row 0 "unit-tests" error-message ) all-rows
+  ]
+
+  foreach seed-list [ this-seed ->
+    foreach verification-test-files [ this-test-file ->
+
+      let file-name item 0 this-test-file
+      let file-rows run-test-file file-name this-seed ticks-per-file verify-every
+
+      let seconds-used timer                                   ; setup-parameters resets the timer
+      let final-tick ""
+      carefully [ set final-tick ticks ] [ ]                   ; the tick counter may not exist if setup failed
+      let living-at-end count anima1s with [ is.alive ]
+      let errors filter [ r -> item 8 r = "test-file-runs-without-error" ] file-rows
+      let file-status ifelse-value ( empty? errors ) [ "OK" ] [ "ERROR" ]
+      let error-text ifelse-value ( empty? errors ) [ "" ] [ item 11 first errors ]
+      let checks-measured length filter [ r -> item 9 r != "SKIP" ] file-rows
+      let checks-failed length filter [ r -> item 9 r = "FAIL" ] file-rows
+
+      set file-reports lput ( list this-seed file-name file-status error-text checks-measured
+        checks-failed seconds-used final-tick living-at-end ) file-reports
+      set all-rows ( sentence all-rows file-rows )
+      set total-seconds total-seconds + seconds-used
+
+      print ( word "  " file-name " (seed " this-seed "): " file-status ", " checks-failed " failed of "
+        checks-measured " measured, " precision seconds-used 1 " s"
+        ifelse-value ( error-text = "" ) [ "" ] [ word " -- " error-text ] )
+    ]
+  ]
+
+  ; Put the interface back the way it was.
+  set population item 0 saved-settings
+  set genotype item 1 saved-settings
+  set path-to-experiment item 2 saved-settings
+  set simulation-notes item 3 saved-settings
+  set plant-annual-cycle item 4 saved-settings
+  set plant-seasonality item 5 saved-settings
+  set plant-daily-cycle item 6 saved-settings
+  set plant-quality item 7 saved-settings
+  set plant-minimum-neighbors item 8 saved-settings
+  set plant-maximum-neighbors item 9 saved-settings
+  set verification-system ""
+  display
+
+  let log-file export-suite-log run-name all-rows
+  append-suite-history run-name seed-list ticks-per-file verify-every file-reports all-rows total-seconds
+  print-suite-summary run-name seed-list ticks-per-file verify-every file-reports all-rows total-seconds log-file
 
 end
 
-to reset-verification-logs
-  reset-setup-verification-log
-  reset-runtime-verification-log
+to-report run-test-file [ file-name seed-value ticks-per-file verify-every ]
+  ; GenoScope's run-test-file: set the system, set up from its files, run the generic setup checks
+  ; and the checks that belong to that file alone, then run the simulation with the runtime checks.
+  ;
+  ; WHY THIS REPORTS INSTEAD OF JUST RUNNING. GenoScope only ever runs one test file, so it can
+  ; leave its results in the verification log globals. B3GET runs fourteen, and `setup`'s clear-all
+  ; empties those globals between files -- so each file's rows are handed back to the caller.
+  ;
+  ; A file that throws is recorded as a failed check and the suite moves on to the next file.
+  set code-location "run-test-file"
+
+  let matches filter [ f -> item 0 f = file-name ] verification-test-files
+  if ( empty? matches ) [
+    report ( list ( verification-error-row seed-value file-name "no test file by that name" ) ) ]
+
+  let rows []
+  carefully [
+    setup-test-file ( first matches ) seed-value
+
+    run-setup-verification                                     ; generic setup checks, incl. the import group
+    run-system-setup-verification                              ; what THIS file is supposed to contain
+    set rows ( sentence rows ( verification-tag-rows seed-value file-name "setup" setup-verification-log ) )
+
+    ; Guide Table S10 names the subroutines each visual-verification file was built to exercise.
+    ; Tracking which ones actually ran separates "this check passed" from "the situation this
+    ; check tests never arose", which a single tick cannot tell you.
+    let exercised []
+
+    let tick-number 1
+    repeat ticks-per-file [
+      ifelse ( tick-number = 1 or tick-number mod verify-every = 0 ) [
+        run-verification-over-one-tick
+        set rows ( sentence rows ( verification-tag-rows seed-value file-name "runtime" runtime-verification-log ) )
+        foreach ( system-documented-subroutines file-name ) [ this-subroutine ->
+          if ( profiler:calls this-subroutine > 0 and not member? this-subroutine exercised ) [
+            set exercised lput this-subroutine exercised ] ]
+      ] [
+        go
+      ]
+      set tick-number tick-number + 1
+    ]
+
+    foreach ( system-documented-subroutines file-name ) [ this-subroutine ->
+      set rows lput ( verification-exercised-row seed-value file-name this-subroutine
+        ( member? this-subroutine exercised ) ) rows ]
+  ] [
+    set rows lput ( verification-error-row seed-value file-name error-message ) rows
+  ]
+  report rows
 end
 
-to reset-setup-verification-log
-  set setup-verification-log []
+to setup-test-file [ test-file seed-value ]
+  ; The one place a test file is set up, so every entry point starts it identically. The plant
+  ; settings are the slider defaults, and the seed makes the run reproducible.
+  set code-location "setup-test-file"
+  random-seed seed-value
+  set population item 1 test-file
+  set genotype item 2 test-file
+  set path-to-experiment "../results/"
+  set simulation-notes ( word "verification " item 0 test-file " seed " seed-value )
+  set plant-annual-cycle 1000
+  set plant-seasonality 0.5
+  set plant-daily-cycle 10
+  set plant-quality 5
+  set plant-minimum-neighbors 0
+  set plant-maximum-neighbors 8
+  setup
+  set verification-system item 0 test-file    ; setup's clear-all wipes it, so set it afterwards
 end
 
-to reset-runtime-verification-log
-  set runtime-verification-log []
+to-report verification-test-files
+  ; ( list system-name population-input genotype-input ) for every test file the suite runs: the
+  ; four BYTE seed populations and the ten visual-verification scenarios. import-population and
+  ; import-genotype look in path-to-experiment first and then in ../data/, so the scenarios are
+  ; named by their path inside data/.
+  report ( list
+    ( list "attack-pattern"       "visual-verification/attack-pattern"       "visual-verification/attack-pattern" )
+    ( list "dine-and-dash"        "visual-verification/dine-and-dash"        "visual-verification/dine-and-dash" )
+    ( list "hide-and-seek"        "visual-verification/hide-and-seek"        "visual-verification/hide-and-seek" )
+    ( list "life-history-channel" "visual-verification/life-history-channel" "visual-verification/life-history-channel" )
+    ( list "musical-pairs"        "visual-verification/musical-pairs"        "visual-verification/musical-pairs" )
+    ( list "night-and-day"        "visual-verification/night-and-day"        "visual-verification/night-and-day" )
+    ( list "popularity-context"   "visual-verification/popularity-context"   "visual-verification/popularity-context" )
+    ( list "speed-mating"         "visual-verification/speed-mating"         "visual-verification/speed-mating" )
+    ( list "square-dance"         "visual-verification/square-dance"         "visual-verification/square-dance" )
+    ( list "supply-and-demand"    "visual-verification/supply-and-demand"    "visual-verification/supply-and-demand" )
+    ( list "chimpanzees"          "Chimpanzees"                              "chimpanzees" )
+    ( list "geladas"              "Geladas"                                  "geladas" )
+    ( list "hamadryas"            "Hamadryas"                                "hamadryas" )
+    ( list "olives"               "Olives"                                   "olives" ) )
 end
 
-to-report profiler-window-is-valid?
-  ; True only once the profiler has recorded at least one complete `go` -- the same test
-  ; results.nls applies before it trusts profiler data. Outside such a window profiler:calls
-  ; returns 0 for everything, so every call-count comparison would be meaningless. Checks that
-  ; depend on call counts report "skipped" rather than a phantom failure when this is false.
-  report profiler:calls "go" >= 1
-end
-
-to run-verification-unit-tests
-  set code-location "run-verification-unit-tests"
-
-  ; Unit-test results are logged to setup-verification-log since, like setup checks, they
-  ; don't depend on `go` having run at all. See "A NOTE ON RUNNING THESE CHECKS" above --
-  ; this is the one part of the suite that is not safe to run mid-simulation.
-
-  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
-  add-to-setup-log    "generate-timestamp"      "timestamp-is-not-empty"                                    true      (assert-generate-timestamp-not-empty)
-  add-to-setup-log    "generate-timestamp"      "timestamp-is-alphanumeric"                                 true      (assert-generate-timestamp-alphanumeric)
-  add-to-setup-log    "generate-timestamp"      "timestamp-is-unique-across-calls"                          true      (assert-generate-timestamp-generates-unique-values)
-
+to regression-reproduce [ file-name seed-value tick-number ]
+  ; Rebuilds exactly the state a suite run had for that test file and seed at that tick, runs the
+  ; checks for that tick, prints the per-subroutine summary, and LEAVES THE SIMULATION THERE so it
+  ; can be inspected from the Command Center. The runtime checks draw no random numbers, so the
+  ; same seed and file always reach the same state whichever ticks the original run checked.
+  ;
+  ; Unlike the suite, this does not put the interface widgets back: the simulation on screen is
+  ; that test file's.
+  set code-location "regression-reproduce"
+  let matches filter [ f -> item 0 f = file-name ] verification-test-files
+  if ( empty? matches ) [
+    user-message ( word "No test file called " file-name ". Choose one of: "
+      map [ f -> item 0 f ] verification-test-files )
+    stop ]
+  if ( tick-number < 1 ) [
+    user-message "tick-number must be 1 or more -- use run-and-print-setup-verification for tick 0."
+    stop ]
+  setup-test-file ( first matches ) seed-value
+  repeat ( tick-number - 1 ) [ go ]
+  run-verification-over-one-tick
+  print-runtime-verification-summary
+  print ( word "Reproduced " file-name ", seed " seed-value ", tick " ticks ". The simulation is left at this state." )
 end
 
 to run-setup-verification
@@ -230,6 +387,476 @@ to run-setup-verification
   ; quantum-calibration / empirical-data-import pipeline is built.
 
 end
+
+to run-runtime-verification
+  set code-location "run-runtime-verification"
+
+  ; Checks made during an active simulation (i.e. anywhere inside the `go` loop). This is the
+  ; direct successor to the old generate-verification-tape below -- same idea, same checks,
+  ; reorganized. Note this does NOT replace any existing call to generate-verification-tape;
+  ; those still run exactly as before until Kristy migrates the call sites herself.
+
+  run-runtime-verification-core
+
+  run-runtime-verification-perception-and-decisions
+
+  run-runtime-verification-traits
+
+  run-runtime-verification-movement-and-signaling
+
+  run-runtime-verification-life-history
+
+  run-runtime-verification-resource-sharing
+
+  run-runtime-verification-social-behavior
+
+  run-runtime-verification-reproduction
+
+end
+
+to reset-verification-logs
+  reset-setup-verification-log
+  reset-runtime-verification-log
+end
+
+to reset-setup-verification-log
+  set setup-verification-log []
+end
+
+to reset-runtime-verification-log
+  set runtime-verification-log []
+end
+
+to-report profiler-window-is-valid?
+  ; True only once the profiler has recorded at least one complete `go` -- the same test
+  ; results.nls applies before it trusts profiler data. Outside such a window profiler:calls
+  ; returns 0 for everything, so every call-count comparison would be meaningless. Checks that
+  ; depend on call counts report "skipped" rather than a phantom failure when this is false.
+  report profiler:calls "go" >= 1
+end
+
+; ---------------------------------------------------------------------------------------------------------------------------------------------------
+; One-call convenience entry points for the Command Center or a button, since the procedures
+; above (matching GenoScope's naming) separate "run the checks" from "print/export the results."
+; ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+to run-and-print-verification-unit-tests
+  reset-setup-verification-log
+  run-verification-unit-tests
+  print-setup-verification-summary
+end
+
+to run-and-print-setup-verification
+  reset-setup-verification-log
+  run-setup-verification
+  print-setup-verification-summary
+end
+
+to run-and-print-runtime-verification
+  ; State checks only. The call-count checks need a recorded profiler window, which this does
+  ; NOT open, so they will report SKIP rather than a phantom pass or fail. Use
+  ; run-and-print-verification-over-one-tick when you want those measured too.
+  reset-runtime-verification-log
+  run-runtime-verification
+  print-runtime-verification-summary
+end
+
+to run-verification-over-one-tick
+  ; Records exactly one tick of profiler data and then runs the runtime checks against it --
+  ; the same window discipline results.nls uses (start recording, let one full `go` elapse,
+  ; then check). This is what makes the call-count checks meaningful instead of SKIPped.
+  ;
+  ; NOTE: this ADVANCES THE SIMULATION BY ONE TICK. That's unavoidable -- there is nothing to
+  ; count until a tick has actually run.
+  ;
+  ; CAVEAT: results.nls's helper loop also drives the profiler. Whenever any helper exists and
+  ; the profiler is running, that loop calls record-verification then profiler:stop and
+  ; profiler:reset partway through `go`, which would wipe this window before the checks run. If
+  ; the call-count checks still come back SKIPped after using this, that is what happened, and
+  ; the fix is to run the new suite from inside record-verification in results.nls -- i.e. in
+  ; the profiler window that mechanism already opens -- rather than opening a competing one.
+  reset-runtime-verification-log
+  profiler:reset
+  profiler:start
+  go
+  profiler:stop
+  run-runtime-verification
+end
+
+to run-and-print-verification-over-one-tick
+  run-verification-over-one-tick
+  print-runtime-verification-summary
+end
+
+to run-and-export-setup-verification
+  run-setup-verification
+  export-setup-verification-log
+end
+
+to run-and-export-runtime-verification
+  run-runtime-verification
+  export-runtime-verification-log
+end
+
+;====================================================================================================================================================
+; LOGGING UTILITIES
+;====================================================================================================================================================
+
+to add-to-setup-log [ subroutine-name assertion-name expected actual ]
+  let row formatted-row subroutine-name assertion-name expected actual
+  set setup-verification-log lput row setup-verification-log
+end
+
+to add-to-runtime-log [ subroutine-name assertion-name expected actual ]
+  let row formatted-row subroutine-name assertion-name expected actual
+  set runtime-verification-log lput row runtime-verification-log
+end
+
+to-report formatted-row [ subroutine-name assertion-name expected actual ]
+  report (list
+    date-and-time
+    model-version
+    simulation-id
+    ticks
+    subroutine-name
+    assertion-name
+    (ifelse-value (actual = "skipped") ["SKIP"] (expected = actual) ["PASS"] ["FAIL"])
+    expected
+    actual
+    ; The system (input-file pair) under test, GenoScope's `system` column. Appended last so the
+    ; column indices everything else uses stay put.
+    ( ifelse-value ( is-string? verification-system ) [ verification-system ] [ "" ] )
+  )
+end
+
+to add-runtime-profiler-log [ subroutine-name benchmark-ms-per-call ]
+  ; Mirrors GenoScope's add-runtime-profiler-log. GenoScope calls this once per subroutine with
+  ; a hand-calibrated millisecond budget; B3GET doesn't have those budgets calibrated yet (see
+  ; the TODO under run-runtime-verification-core below), so nothing calls this yet -- the
+  ; mechanism is here, ready for when benchmark numbers exist.
+
+  if not profiler-window-is-valid? [
+    add-to-runtime-log subroutine-name "performance-benchmark" true "skipped"
+    stop ]
+
+  let calls profiler:calls subroutine-name
+  let total-time profiler:exclusive-time subroutine-name
+
+  ifelse (calls > 0) [
+    let time-per-call (total-time / calls)
+    add-to-runtime-log subroutine-name "performance-benchmark" true (time-per-call <= benchmark-ms-per-call)
+  ][
+    add-to-runtime-log subroutine-name "subroutine-never-called" true false
+  ]
+end
+
+to-report verification-tag-rows [ seed-value file-name phase log-rows ]
+  report map [ r -> ( sentence ( list seed-value file-name phase ) r ) ] log-rows
+end
+
+to-report verification-error-row [ seed-value file-name error-text ]
+  ; An error is logged as a failed check, so it can never be mistaken for a pass.
+  report ( list seed-value file-name "error" date-and-time "" "" ""
+    "run-test-file" "test-file-runs-without-error" "FAIL" true error-text file-name )
+end
+
+to-report verification-exercised-row [ seed-value file-name subroutine-name was-exercised ]
+  ; One row per subroutine the Guide says this file exercises: did the run actually call it?
+  report ( list seed-value file-name "runtime" date-and-time model-version simulation-id ticks
+    subroutine-name "exercised-as-documented-in-table-s10"
+    ( ifelse-value ( was-exercised ) [ "PASS" ] [ "FAIL" ] ) true was-exercised file-name )
+end
+
+;====================================================================================================================================================
+; PRINTING RESULTS TO THE OUTPUT AREA
+;====================================================================================================================================================
+
+to print-runtime-verification-summary
+  print-verification-summary "Runtime Verification" runtime-verification-log
+end
+
+to print-setup-verification-summary
+  print-verification-summary "Setup Verification" setup-verification-log
+end
+
+to print-verification-summary [ suite-name rows ]
+
+  ; Column index values (see formatted-row above)
+  let subroutine-column 4
+  let assertion-column 5
+  let result-column 6
+
+  output-print (word "  ---------- " suite-name " ----------")
+  output-print ""
+
+  let subroutine-names remove-duplicates map [ row -> item subroutine-column row ] rows
+
+  let results []
+  foreach subroutine-names [ subname ->
+    let matches filter [ row -> item subroutine-column row = subname ] rows
+    let passed length filter [ row -> item result-column row = "PASS" ] matches
+    let skipped length filter [ row -> item result-column row = "SKIP" ] matches
+    let fails filter [ row -> item result-column row = "FAIL" ] matches
+    let checked (length matches - skipped)
+    let percent (ifelse-value (checked > 0) [ round (100 * passed / checked) ] [ 0 ])
+    set results lput (list subname percent passed checked fails skipped) results
+  ]
+
+  set results sort-by [ [a b] -> item 1 a < item 1 b ] results
+
+  foreach results [ r ->
+    let subname item 0 r
+    let percent item 1 r
+    let passed item 2 r
+    let checked item 3 r
+    let fails item 4 r
+    let skipped item 5 r
+
+    ifelse ( checked = 0 )
+    [ output-print (word "  " subname ": " skipped " skipped (no profiler window)") ]
+    [ output-print (word "  " subname ": " passed "/" checked " passed (" percent "%)"
+        (ifelse-value (skipped > 0) [ (word ", " skipped " skipped") ] [ "" ])) ]
+
+    if not empty? fails [
+      let failed-assertions remove-duplicates map [ row -> item assertion-column row ] fails
+      foreach failed-assertions [ name -> output-print (word "   - FAIL: " name) ]
+    ]
+  ]
+
+  output-print ""
+  output-print (word "  TOTAL: "
+    (length filter [ row -> item result-column row = "PASS" ] rows) " passed, "
+    (length filter [ row -> item result-column row = "FAIL" ] rows) " failed, "
+    (length filter [ row -> item result-column row = "SKIP" ] rows) " skipped")
+  output-print ""
+
+end
+
+to print-suite-summary [ run-name seed-list ticks-per-file verify-every file-reports all-rows total-seconds log-file ]
+
+  let failed-rows filter [ r -> item 9 r = "FAIL" ] all-rows
+  let measured-rows filter [ r -> item 9 r != "SKIP" ] all-rows
+  let skipped-count length filter [ r -> item 9 r = "SKIP" ] all-rows
+  let error-count length filter [ f -> item 2 f = "ERROR" ] file-reports
+  let failing-checks remove-duplicates map [ r -> ( list item 7 r item 8 r ) ] failed-rows
+  let baseline verification-byte-baseline
+
+  clear-output
+  output-print ( word "  ========== " run-name " ==========" )
+  output-print ( word "  " date-and-time "   model-version " model-version )
+  output-print ( word "  seeds " seed-list ", " length verification-test-files " test files, " ticks-per-file
+    " ticks each, verified at tick 1 and every " verify-every "th, " precision total-seconds 0 " s" )
+  output-print ""
+  ifelse ( empty? failed-rows ) [
+    output-print ( word "  RESULT: PASS -- " length measured-rows " check results, 0 failed, " skipped-count " skipped" )
+  ] [
+    output-print ( word "  RESULT: FAIL -- " length failed-rows " of " length measured-rows " check results failed ("
+      length failing-checks " distinct checks), " error-count " test file error(s), " skipped-count " skipped" )
+  ]
+  output-print ""
+
+  output-print "  ---------- test files ----------"
+  foreach file-reports [ f ->
+    output-print ( word "  " item 1 f " (seed " item 0 f "): " item 2 f ", " item 5 f " failed of " item 4 f
+      ", reached tick " item 7 f ", " item 8 f " alive, " precision item 6 f 1 " s" )
+    if ( item 3 f != "" ) [ output-print ( word "      error: " item 3 f ) ]
+  ]
+  output-print ""
+
+  if ( not empty? failing-checks ) [
+    output-print "  ---------- failing checks ----------"
+    foreach failing-checks [ k ->
+      let fails-for-check filter [ r -> item 7 r = item 0 k and item 8 r = item 1 k ] failed-rows
+      let measured-for-check length filter [ r -> item 7 r = item 0 k and item 8 r = item 1 k ] measured-rows
+      let failed-in remove-duplicates map [ r -> item 1 r ] fails-for-check
+      let earliest item 0 fails-for-check
+      output-print ( word "  FAIL  " item 0 k " : " item 1 k )
+      output-print ( word "        " length fails-for-check " of " measured-for-check " results; test files " failed-in )
+      output-print ( word "        reproduce: regression-reproduce \"" item 1 earliest "\" " item 0 earliest " " item 6 earliest )
+      output-print ( word "        BYTE: " verification-byte-verdict baseline item 0 k item 1 k )
+    ]
+    output-print ""
+  ]
+
+  output-print ( word "  full log: " log-file )
+  output-print "  history:  ../results/verification-history.csv"
+  output-print "  Also check the Command Center for model errors printed by the model's own carefully blocks."
+
+  print ( word "---------- " run-name " finished: " ifelse-value ( empty? failed-rows ) [ "PASS" ] [ "FAIL" ]
+    " (" length failed-rows " failed, " error-count " errors) -- summary in the output area ----------" )
+end
+
+to-report verification-byte-baseline
+  let baseline-file "../docs/byte-verification-baseline.csv"
+  if not file-exists? baseline-file [ report [] ]
+  report but-first csv:from-file baseline-file
+end
+
+to-report verification-byte-verdict [ baseline sub-name assertion-name ]
+  ; Baseline columns: 0 subroutine  1 assertion  2 byte_recordings  3 byte_failures  4 note  5 v1.2.0_header
+  if ( sub-name = "run-test-file" ) [ report "an error, not a check" ]
+  let matches filter [ b -> item 0 b = sub-name and item 1 b = assertion-name ] baseline
+  if ( empty? matches ) [ report "no BYTE baseline for this check" ]
+  let b item 0 matches
+  if ( not is-number? item 2 b ) [ report "no matching column in BYTE's verification output" ]
+  if ( member? "revised" item 4 b ) [
+    report ( word "revised since BYTE, not comparable (v1.2.0's version failed " item 3 b " of " item 2 b ")" ) ]
+  if ( item 3 b = 0 ) [
+    report ( word "NEVER failed in BYTE (" item 2 b " recordings) -- new: either a regression, or a situation BYTE never reached" ) ]
+  report ( word "also failed in BYTE: " item 3 b " of " item 2 b " recordings ("
+    precision ( 100 * item 3 b / item 2 b ) 1 "%) -- pre-existing" )
+end
+
+to end-verification
+
+  print-log-summary
+
+  if output-results? [
+    export-setup-verification-log
+    export-runtime-verification-log ]
+
+  ; NOTE: GenoScope also stops the profiler here (`if use-profiler [ profiler:stop ]`). B3GET
+  ; doesn't have a use-profiler toggle -- profiler start/stop is managed elsewhere by the
+  ; "helper" mechanism (see results.nls), so stopping it here could cut off a profiling session
+  ; that mechanism still expects to be running. Left out deliberately; see the file header.
+
+end
+
+;====================================================================================================================================================
+; EXPORTING RESULTS TO CSV
+;====================================================================================================================================================
+
+to export-runtime-verification-log
+  export-verification-log runtime-verification-log "runtime"
+end
+
+to export-setup-verification-log
+  export-verification-log setup-verification-log "setup"
+end
+
+to append-runtime-verification-log
+  ; Appends the current runtime log to runtime-verification-log.csv, writing the column header
+  ; only when the file is first created.
+  ;
+  ; This is NOT export-runtime-verification-log. That one uses csv:to-file, which OVERWRITES --
+  ; right for a one-off run from the Command Center, wrong for results.nls's periodic recording,
+  ; which needs each recording appended to the same file the way v1.2.0 did it.
+  let file-path ( word path-to-experiment "runtime-verification-log.csv" )
+  let write-header? ( not file-exists? file-path )
+  file-open file-path
+  if ( write-header? ) [
+    file-print csv:to-string ( list (list "date-and-time" "model-version" "simulation-id" "ticks"
+      "subroutine" "assertion" "result" "expected" "actual") ) ]
+  foreach runtime-verification-log [ row -> file-print csv:to-string ( list row ) ]
+  file-close
+end
+
+to append-dynamic-verification-csv
+  ; Compatibility writer. Reproduces v1.2.0's WIDE dynamic-verification.csv from the new runtime
+  ; log -- one column per assertion, three label rows written once, then one row of results per
+  ; recording -- so anything downstream that reads that file keeps working.
+  ;
+  ; Two unavoidable differences from v1.2.0, both benign:
+  ;  - its second row held each assertion's hand-maintained revision date ("2021-06-06" and
+  ;    friends). The new suite doesn't track those, so that row is written blank.
+  ;  - a call-count check that couldn't be measured used to record `false`, because profiler:calls
+  ;    returned 0 and 0 didn't equal N. It now records "skipped", which is the honest value.
+  let file-path ( word path-to-experiment "dynamic-verification.csv" )
+  let blanks ( list "" "" "" "" )
+
+  if ( not file-exists? file-path and simulation-id != 0 ) [
+    file-open file-path
+    file-print csv:to-string ( list ( sentence
+      ( list "date-and-time" "model-version" "simulation-id" "ticks" )
+      map [ row -> item 5 row ] runtime-verification-log ) )       ; assertion names
+    file-print csv:to-string ( list ( sentence blanks
+      map [ row -> "" ] runtime-verification-log ) )               ; was: revision dates
+    file-print csv:to-string ( list ( sentence blanks
+      map [ row -> item 4 row ] runtime-verification-log ) )       ; subroutine names
+    file-close ]
+
+  file-open file-path
+  file-print csv:to-string ( list ( sentence
+    ( list date-and-time model-version simulation-id ticks )
+    map [ row -> item 8 row ] runtime-verification-log ) )         ; measured values
+  file-close
+end
+
+to export-verification-log [ my-log log-type ]
+  let filename (word path-to-experiment log-type "-verification-log.csv")
+
+  let header-row (list "date-and-time" "model-version" "simulation-id" "ticks"
+    "subroutine" "assertion" "result" "expected" "actual" "system")
+  let full-log (sentence (list header-row) my-log)
+
+  csv:to-file filename full-log
+end
+
+to-report export-suite-log [ run-name rows ]
+  ; The suite's own long-format log: every check result of the run, tagged with seed and test file.
+  ; Reports the file it wrote so the summary can name it.
+  let log-file ( word "../results/" run-name "-log.csv" )
+  carefully [
+    file-close-all
+    csv:to-file log-file ( fput ( list "seed" "test-file" "phase" "date-and-time" "model-version"
+      "simulation-id" "ticks" "subroutine" "assertion" "result" "expected" "actual" "system" ) rows )
+  ] [ print ( word "Could not write " log-file ": " error-message ) ]
+  report log-file
+end
+
+to append-suite-history [ run-name seed-list ticks-per-file verify-every file-reports all-rows total-seconds ]
+  let history-file "../results/verification-history.csv"
+  carefully [
+    file-close-all
+    let new-file? not file-exists? history-file
+    file-open history-file
+    if ( new-file? ) [
+      file-print csv:to-string ( list ( list "date-and-time" "command" "model-version" "seeds" "test-files" "ticks-per-file"
+        "verify-every" "checks-measured" "checks-failed" "checks-skipped" "test-file-errors" "failing-checks" "seconds" ) ) ]
+    let failed-rows filter [ r -> item 9 r = "FAIL" ] all-rows
+    file-print csv:to-string ( list ( list
+      date-and-time
+      run-name
+      model-version
+      reduce [ [ a b ] -> ( word a " " b ) ] seed-list
+      length verification-test-files
+      ticks-per-file
+      verify-every
+      length filter [ r -> item 9 r != "SKIP" ] all-rows
+      length failed-rows
+      length filter [ r -> item 9 r = "SKIP" ] all-rows
+      length filter [ f -> item 2 f = "ERROR" ] file-reports
+      length remove-duplicates map [ r -> ( word item 7 r ":" item 8 r ) ] failed-rows
+      precision total-seconds 1 ) )
+    file-close
+  ] [ print ( word "Could not append to " history-file ": " error-message ) ]
+end
+
+;====================================================================================================================================================
+; TESTS
+;====================================================================================================================================================
+
+; ---------------------------------------------------------------------------------------------------------------------------------------------------
+; UNIT TESTS
+; ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+to run-verification-unit-tests
+  set code-location "run-verification-unit-tests"
+
+  ; Unit-test results are logged to setup-verification-log since, like setup checks, they
+  ; don't depend on `go` having run at all. See "A NOTE ON RUNNING THESE CHECKS" above --
+  ; this is the one part of the suite that is not safe to run mid-simulation.
+
+  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
+  add-to-setup-log    "generate-timestamp"      "timestamp-is-not-empty"                                    true      (assert-generate-timestamp-not-empty)
+  add-to-setup-log    "generate-timestamp"      "timestamp-is-alphanumeric"                                 true      (assert-generate-timestamp-alphanumeric)
+  add-to-setup-log    "generate-timestamp"      "timestamp-is-unique-across-calls"                          true      (assert-generate-timestamp-generates-unique-values)
+
+end
+
+; ---------------------------------------------------------------------------------------------------------------------------------------------------
+; SETUP VERIFICATION -- the import checks, then the checks that belong to one test file
+; ---------------------------------------------------------------------------------------------------------------------------------------------------
 
 to run-setup-verification-data
   set code-location "run-setup-verification-data"
@@ -687,307 +1314,8 @@ to run-setup-verification-supply-and-demand
 
 end
 
-
-to run-runtime-verification
-  set code-location "run-runtime-verification"
-
-  ; Checks made during an active simulation (i.e. anywhere inside the `go` loop). This is the
-  ; direct successor to the old generate-verification-tape below -- same idea, same checks,
-  ; reorganized. Note this does NOT replace any existing call to generate-verification-tape;
-  ; those still run exactly as before until Kristy migrates the call sites herself.
-
-  run-runtime-verification-core
-
-  run-runtime-verification-perception-and-decisions
-
-  run-runtime-verification-traits
-
-  run-runtime-verification-movement-and-signaling
-
-  run-runtime-verification-life-history
-
-  run-runtime-verification-resource-sharing
-
-  run-runtime-verification-social-behavior
-
-  run-runtime-verification-reproduction
-
-end
-
-;====================================================================================================================================================
-; LOGGING UTILITIES
-;====================================================================================================================================================
-
-to add-to-setup-log [ subroutine-name assertion-name expected actual ]
-  let row formatted-row subroutine-name assertion-name expected actual
-  set setup-verification-log lput row setup-verification-log
-end
-
-to add-to-runtime-log [ subroutine-name assertion-name expected actual ]
-  let row formatted-row subroutine-name assertion-name expected actual
-  set runtime-verification-log lput row runtime-verification-log
-end
-
-to-report formatted-row [ subroutine-name assertion-name expected actual ]
-  report (list
-    date-and-time
-    model-version
-    simulation-id
-    ticks
-    subroutine-name
-    assertion-name
-    (ifelse-value (actual = "skipped") ["SKIP"] (expected = actual) ["PASS"] ["FAIL"])
-    expected
-    actual
-    ; The system (input-file pair) under test, GenoScope's `system` column. Appended last so the
-    ; column indices everything else uses stay put.
-    ( ifelse-value ( is-string? verification-system ) [ verification-system ] [ "" ] )
-  )
-end
-
-to add-runtime-profiler-log [ subroutine-name benchmark-ms-per-call ]
-  ; Mirrors GenoScope's add-runtime-profiler-log. GenoScope calls this once per subroutine with
-  ; a hand-calibrated millisecond budget; B3GET doesn't have those budgets calibrated yet (see
-  ; the TODO under run-runtime-verification-core below), so nothing calls this yet -- the
-  ; mechanism is here, ready for when benchmark numbers exist.
-
-  if not profiler-window-is-valid? [
-    add-to-runtime-log subroutine-name "performance-benchmark" true "skipped"
-    stop ]
-
-  let calls profiler:calls subroutine-name
-  let total-time profiler:exclusive-time subroutine-name
-
-  ifelse (calls > 0) [
-    let time-per-call (total-time / calls)
-    add-to-runtime-log subroutine-name "performance-benchmark" true (time-per-call <= benchmark-ms-per-call)
-  ][
-    add-to-runtime-log subroutine-name "subroutine-never-called" true false
-  ]
-end
-
-;====================================================================================================================================================
-; PRINTING RESULTS TO THE OUTPUT AREA
-;====================================================================================================================================================
-
-to print-runtime-verification-summary
-  print-verification-summary "Runtime Verification" runtime-verification-log
-end
-
-to print-setup-verification-summary
-  print-verification-summary "Setup Verification" setup-verification-log
-end
-
-to print-verification-summary [ suite-name rows ]
-
-  ; Column index values (see formatted-row above)
-  let subroutine-column 4
-  let assertion-column 5
-  let result-column 6
-
-  output-print (word "  ---------- " suite-name " ----------")
-  output-print ""
-
-  let subroutine-names remove-duplicates map [ row -> item subroutine-column row ] rows
-
-  let results []
-  foreach subroutine-names [ subname ->
-    let matches filter [ row -> item subroutine-column row = subname ] rows
-    let passed length filter [ row -> item result-column row = "PASS" ] matches
-    let skipped length filter [ row -> item result-column row = "SKIP" ] matches
-    let fails filter [ row -> item result-column row = "FAIL" ] matches
-    let checked (length matches - skipped)
-    let percent (ifelse-value (checked > 0) [ round (100 * passed / checked) ] [ 0 ])
-    set results lput (list subname percent passed checked fails skipped) results
-  ]
-
-  set results sort-by [ [a b] -> item 1 a < item 1 b ] results
-
-  foreach results [ r ->
-    let subname item 0 r
-    let percent item 1 r
-    let passed item 2 r
-    let checked item 3 r
-    let fails item 4 r
-    let skipped item 5 r
-
-    ifelse ( checked = 0 )
-    [ output-print (word "  " subname ": " skipped " skipped (no profiler window)") ]
-    [ output-print (word "  " subname ": " passed "/" checked " passed (" percent "%)"
-        (ifelse-value (skipped > 0) [ (word ", " skipped " skipped") ] [ "" ])) ]
-
-    if not empty? fails [
-      let failed-assertions remove-duplicates map [ row -> item assertion-column row ] fails
-      foreach failed-assertions [ name -> output-print (word "   - FAIL: " name) ]
-    ]
-  ]
-
-  output-print ""
-  output-print (word "  TOTAL: "
-    (length filter [ row -> item result-column row = "PASS" ] rows) " passed, "
-    (length filter [ row -> item result-column row = "FAIL" ] rows) " failed, "
-    (length filter [ row -> item result-column row = "SKIP" ] rows) " skipped")
-  output-print ""
-
-end
-
-to end-verification
-
-  print-log-summary
-
-  if output-results? [
-    export-setup-verification-log
-    export-runtime-verification-log ]
-
-  ; NOTE: GenoScope also stops the profiler here (`if use-profiler [ profiler:stop ]`). B3GET
-  ; doesn't have a use-profiler toggle -- profiler start/stop is managed elsewhere by the
-  ; "helper" mechanism (see results.nls), so stopping it here could cut off a profiling session
-  ; that mechanism still expects to be running. Left out deliberately; see the file header.
-
-end
-
 ; ---------------------------------------------------------------------------------------------------------------------------------------------------
-; One-call convenience entry points for the Command Center or a button, since the procedures
-; above (matching GenoScope's naming) separate "run the checks" from "print/export the results."
-; ---------------------------------------------------------------------------------------------------------------------------------------------------
-
-to run-and-print-verification-unit-tests
-  reset-setup-verification-log
-  run-verification-unit-tests
-  print-setup-verification-summary
-end
-
-to run-and-print-setup-verification
-  reset-setup-verification-log
-  run-setup-verification
-  print-setup-verification-summary
-end
-
-to run-and-print-runtime-verification
-  ; State checks only. The call-count checks need a recorded profiler window, which this does
-  ; NOT open, so they will report SKIP rather than a phantom pass or fail. Use
-  ; run-and-print-verification-over-one-tick when you want those measured too.
-  reset-runtime-verification-log
-  run-runtime-verification
-  print-runtime-verification-summary
-end
-
-to run-verification-over-one-tick
-  ; Records exactly one tick of profiler data and then runs the runtime checks against it --
-  ; the same window discipline results.nls uses (start recording, let one full `go` elapse,
-  ; then check). This is what makes the call-count checks meaningful instead of SKIPped.
-  ;
-  ; NOTE: this ADVANCES THE SIMULATION BY ONE TICK. That's unavoidable -- there is nothing to
-  ; count until a tick has actually run.
-  ;
-  ; CAVEAT: results.nls's helper loop also drives the profiler. Whenever any helper exists and
-  ; the profiler is running, that loop calls record-verification then profiler:stop and
-  ; profiler:reset partway through `go`, which would wipe this window before the checks run. If
-  ; the call-count checks still come back SKIPped after using this, that is what happened, and
-  ; the fix is to run the new suite from inside record-verification in results.nls -- i.e. in
-  ; the profiler window that mechanism already opens -- rather than opening a competing one.
-  reset-runtime-verification-log
-  profiler:reset
-  profiler:start
-  go
-  profiler:stop
-  run-runtime-verification
-end
-
-to run-and-print-verification-over-one-tick
-  run-verification-over-one-tick
-  print-runtime-verification-summary
-end
-
-to run-and-export-setup-verification
-  run-setup-verification
-  export-setup-verification-log
-end
-
-to run-and-export-runtime-verification
-  run-runtime-verification
-  export-runtime-verification-log
-end
-
-;====================================================================================================================================================
-; EXPORTING RESULTS TO CSV
-;====================================================================================================================================================
-
-to export-runtime-verification-log
-  export-verification-log runtime-verification-log "runtime"
-end
-
-to export-setup-verification-log
-  export-verification-log setup-verification-log "setup"
-end
-
-to append-runtime-verification-log
-  ; Appends the current runtime log to runtime-verification-log.csv, writing the column header
-  ; only when the file is first created.
-  ;
-  ; This is NOT export-runtime-verification-log. That one uses csv:to-file, which OVERWRITES --
-  ; right for a one-off run from the Command Center, wrong for results.nls's periodic recording,
-  ; which needs each recording appended to the same file the way v1.2.0 did it.
-  let file-path ( word path-to-experiment "runtime-verification-log.csv" )
-  let write-header? ( not file-exists? file-path )
-  file-open file-path
-  if ( write-header? ) [
-    file-print csv:to-string ( list (list "date-and-time" "model-version" "simulation-id" "ticks"
-      "subroutine" "assertion" "result" "expected" "actual") ) ]
-  foreach runtime-verification-log [ row -> file-print csv:to-string ( list row ) ]
-  file-close
-end
-
-to append-dynamic-verification-csv
-  ; Compatibility writer. Reproduces v1.2.0's WIDE dynamic-verification.csv from the new runtime
-  ; log -- one column per assertion, three label rows written once, then one row of results per
-  ; recording -- so anything downstream that reads that file keeps working.
-  ;
-  ; Two unavoidable differences from v1.2.0, both benign:
-  ;  - its second row held each assertion's hand-maintained revision date ("2021-06-06" and
-  ;    friends). The new suite doesn't track those, so that row is written blank.
-  ;  - a call-count check that couldn't be measured used to record `false`, because profiler:calls
-  ;    returned 0 and 0 didn't equal N. It now records "skipped", which is the honest value.
-  let file-path ( word path-to-experiment "dynamic-verification.csv" )
-  let blanks ( list "" "" "" "" )
-
-  if ( not file-exists? file-path and simulation-id != 0 ) [
-    file-open file-path
-    file-print csv:to-string ( list ( sentence
-      ( list "date-and-time" "model-version" "simulation-id" "ticks" )
-      map [ row -> item 5 row ] runtime-verification-log ) )       ; assertion names
-    file-print csv:to-string ( list ( sentence blanks
-      map [ row -> "" ] runtime-verification-log ) )               ; was: revision dates
-    file-print csv:to-string ( list ( sentence blanks
-      map [ row -> item 4 row ] runtime-verification-log ) )       ; subroutine names
-    file-close ]
-
-  file-open file-path
-  file-print csv:to-string ( list ( sentence
-    ( list date-and-time model-version simulation-id ticks )
-    map [ row -> item 8 row ] runtime-verification-log ) )         ; measured values
-  file-close
-end
-
-to export-verification-log [ my-log log-type ]
-  let filename (word path-to-experiment log-type "-verification-log.csv")
-
-  let header-row (list "date-and-time" "model-version" "simulation-id" "ticks"
-    "subroutine" "assertion" "result" "expected" "actual" "system")
-  let full-log (sentence (list header-row) my-log)
-
-  csv:to-file filename full-log
-end
-
-;====================================================================================================================================================
-; TESTS
-;====================================================================================================================================================
-; ---------------------------------------------------------------------------------------------------------------------------------------------------
-; RUNTIME VERIFICATION -- one orchestrator per thematic group of B3GET subroutines. Each mirrors
-; the section layout of the old verification code below (see the "----- SECTION -----" comments
-; inside each orchestrator), just gathered into 8 thematic groups instead of 62 individual
-; sections, the way GenoScope groups its own checks into run-runtime-verification-main /
-; -calibration / -results.
+; RUNTIME VERIFICATION -- one orchestrator per thematic group of B3GET subroutines
 ; ---------------------------------------------------------------------------------------------------------------------------------------------------
 
 to run-runtime-verification-core

@@ -83,7 +83,6 @@ __includes [ ; For more information on local extensions, see the corresponding f
   "data.nls"
   "gat3s.nls"
   "interface.nls"
-  "regression.nls"
   "results.nls"
   "selection.nls"
   "sta2us.nls"
