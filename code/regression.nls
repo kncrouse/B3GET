@@ -127,19 +127,36 @@ to run-regression-suite [ run-name seed-list ticks-per-fixture verify-every ]
 
       carefully [
         regression-setup-fixture this-fixture this-seed run-name
+
+        ; Setup checks, in GenoScope's order: the generic ones, then the import checks, then the
+        ; ones that belong to this input-file pair alone (systems.nls).
         run-setup-verification
+        run-setup-verification-data
+        run-system-setup-verification
         set fixture-rows ( sentence fixture-rows ( regression-tag-rows this-seed fixture-name "setup" setup-verification-log ) )
+
+        ; Guide Table S10 names the subroutines each visual-verification file was built to
+        ; exercise. Tracking which ones actually ran turns "this check passed" into "this check
+        ; passed AND the situation it tests occurred", which a single tick cannot tell you.
+        let exercised []
 
         let tick-number 1
         repeat ticks-per-fixture [
           ifelse ( tick-number = 1 or tick-number mod verify-every = 0 ) [
             run-verification-over-one-tick
             set fixture-rows ( sentence fixture-rows ( regression-tag-rows this-seed fixture-name "runtime" runtime-verification-log ) )
+            foreach ( system-documented-subroutines fixture-name ) [ this-subroutine ->
+              if ( profiler:calls this-subroutine > 0 and not member? this-subroutine exercised ) [
+                set exercised lput this-subroutine exercised ] ]
           ] [
             go
           ]
           set tick-number tick-number + 1
         ]
+
+        foreach ( system-documented-subroutines fixture-name ) [ this-subroutine ->
+          set fixture-rows lput ( regression-exercised-row this-seed fixture-name this-subroutine
+            ( member? this-subroutine exercised ) ) fixture-rows ]
       ] [
         set fixture-status "ERROR"
         set error-text error-message
@@ -173,13 +190,14 @@ to run-regression-suite [ run-name seed-list ticks-per-fixture verify-every ]
   set plant-quality item 7 saved-settings
   set plant-minimum-neighbors item 8 saved-settings
   set plant-maximum-neighbors item 9 saved-settings
+  set verification-system ""
   display
 
   let log-file ( word "../results/" run-name "-log.csv" )
   carefully [
     file-close-all
     csv:to-file log-file ( fput ( list "seed" "fixture" "phase" "date-and-time" "model-version" "simulation-id" "ticks"
-      "subroutine" "assertion" "result" "expected" "actual" ) all-rows )
+      "subroutine" "assertion" "result" "expected" "actual" "system" ) all-rows )
   ] [ print ( word "Could not write " log-file ": " error-message ) ]
 
   regression-append-history run-name seed-list ticks-per-fixture verify-every fixture-reports all-rows total-seconds
@@ -234,6 +252,7 @@ to regression-setup-fixture [ this-fixture seed-value run-name ]
   set plant-minimum-neighbors 0
   set plant-maximum-neighbors 8
   setup
+  set verification-system item 0 this-fixture    ; setup's clear-all wipes it, so set it afterwards
 end
 
 to-report regression-tag-rows [ seed-value fixture-name phase log-rows ]
@@ -243,7 +262,14 @@ end
 to-report regression-error-row [ seed-value fixture-name error-text ]
   ; An error is logged as a failed check, so it can never be mistaken for a pass.
   report ( list seed-value fixture-name "error" date-and-time "" "" ""
-    "regression-test" "fixture-runs-without-error" "FAIL" true error-text )
+    "regression-test" "fixture-runs-without-error" "FAIL" true error-text fixture-name )
+end
+
+to-report regression-exercised-row [ seed-value fixture-name subroutine-name was-exercised ]
+  ; One row per subroutine the Guide says this file exercises: did the run actually call it?
+  report ( list seed-value fixture-name "runtime" date-and-time model-version simulation-id ticks
+    subroutine-name "exercised-as-documented-in-table-s10"
+    ( ifelse-value ( was-exercised ) [ "PASS" ] [ "FAIL" ] ) true was-exercised fixture-name )
 end
 
 to-report regression-byte-baseline

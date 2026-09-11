@@ -85,6 +85,7 @@ __includes [ ; For more information on local extensions, see the corresponding f
   "interface.nls"
   "regression.nls"
   "results.nls"
+  "systems.nls"
   "selection.nls"
   "sta2us.nls"
   "verification.nls" ]
@@ -404,6 +405,7 @@ globals [
   setup-verification-log           ; New GenoScope-style verification suite: results of setup checks
   runtime-verification-log         ; New GenoScope-style verification suite: results of runtime checks
   code-location                    ; New GenoScope-style verification suite: name of the currently-running verification procedure, for debugging
+  verification-system              ; New GenoScope-style verification suite: name of the input-file pair ("system") currently under test, or ""
   output-index                     ; Current index of output display
   output-header                    ; List of lists to be displayed in the header
   output-body                      ; List of lists to be displayed as columns in output window
@@ -525,6 +527,8 @@ to setup-parameters
   set verification-results []                                  ; These global variables are lists that need
   set setup-verification-log []                                ; to be initialized here so that they can be
   set runtime-verification-log []                              ; referenced in the program.
+  set verification-system ""                                   ; No input-file pair is under test unless
+                                                               ; regression-test says so.
   set code-location ""
   set plant-abundance-record []
   set plant-patchiness-record []

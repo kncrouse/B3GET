@@ -279,6 +279,9 @@ to-report formatted-row [ subroutine-name assertion-name expected actual ]
     (ifelse-value (actual = "skipped") ["SKIP"] (expected = actual) ["PASS"] ["FAIL"])
     expected
     actual
+    ; The system (input-file pair) under test, GenoScope's `system` column. Appended last so the
+    ; column indices everything else uses stay put.
+    ( ifelse-value ( is-string? verification-system ) [ verification-system ] [ "" ] )
   )
 end
 
@@ -510,7 +513,7 @@ to export-verification-log [ my-log log-type ]
   let filename (word path-to-experiment log-type "-verification-log.csv")
 
   let header-row (list "date-and-time" "model-version" "simulation-id" "ticks"
-    "subroutine" "assertion" "result" "expected" "actual")
+    "subroutine" "assertion" "result" "expected" "actual" "system")
   let full-log (sentence (list header-row) my-log)
 
   csv:to-file filename full-log
