@@ -494,7 +494,6 @@ to run-runtime-verification-core
 
   ; ---------- DO-ACTIONS ----------
   add-to-runtime-log  "do-actions"              "calls-to-actions-same-as-number-living-individuals"        true      (assert-calls-to-actions-same-as-number-living-individuals)
-  add-to-runtime-log  "do-actions"              "no-individuals-negative-energy-supply"                     true      (assert-no-individuals-negative-energy-supply)
   add-to-runtime-log  "do-actions"              "there-no-actions-can-completed-with-0-cost"                true      (assert-there-no-actions-can-completed-with-0-cost)
   add-to-runtime-log  "do-actions"              "dead-individuals-not-completed-any-actions"                true      (assert-dead-individuals-not-completed-any-actions)
   add-to-runtime-log  "do-actions"              "not-any-living-individuals-higher-energy-cost-than-energy-gains" true      (assert-not-any-living-individuals-higher-energy-cost-than-energy-gains)
@@ -953,6 +952,23 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-not-any-individuals-with-negative-energy-supply
+  ; This is the real energy invariant, and the only one worth asserting. Only three things move
+  ; energy.supply: pay-for-decision, which requires energy.supply > abs-cost strictly; receive-from
+  ; crediting the receiver, which is positive; and receive-from debiting the target, which is capped
+  ; at what the target actually has. So it cannot go below zero.
+  ;
+  ; Exactly 0 is a different matter and is NOT an error: receive-from sets energy-received to
+  ; min( energy-wanted, the target's energy.supply ), so a target asked for more than it holds is
+  ; drained to exactly 0, and update-energy then sets its cause.of.death to "Not enough energy." --
+  ; the model working as designed. v1.2.0's "individuals do not have completed actions with energy
+  ; of 0?" check under do-actions asserted the opposite and was retired for that reason.
+  ;
+  ; NOTE: v1.2.0 carried this same assertion twice -- here under go, and under eat as "All
+  ; individuals have positive non-zero energy supply?" (whose wording says non-zero but whose code
+  ; only tests < 0). Both are ported as written, one per old check, to keep the audit trail 1:1.
+  ; NOTE: under "free-lunch" pay-for-decision skips the affordability check entirely, so negative
+  ; energy is reachable and this assertion can fail legitimately. v1.2.0 had the same gap. Adding a
+  ; free-lunch guard is an open question for Kristy, not a silent change.
   report not any? anima1z with [ energy.supply < 0 ]
 end
 
@@ -1005,24 +1021,6 @@ end
 to-report assert-calls-to-actions-same-as-number-living-individuals
   if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "do-actions" = count anima1z
-end
-
-to-report assert-no-individuals-negative-energy-supply
-  ; Replaces the old "no individual completed actions with energy 0" check, which asserted that
-  ; nobody who acted this tick sits at exactly 0 energy. That is reachable in normal operation:
-  ; receive-from computes energy-received as min( energy-wanted, the target's energy.supply ), so a
-  ; target asked for more than it holds is drained to exactly 0 -- and it may well have completed
-  ; actions earlier in the same tick. update-energy then sets its cause.of.death to
-  ; "Not enough energy.", which is the model working as designed, not a fault.
-  ;
-  ; Below zero is a different matter and IS an invariant. Only three things move energy.supply:
-  ; pay-for-decision, which requires energy.supply > abs-cost strictly; receive-from crediting the
-  ; receiver, which is positive; and receive-from debiting the target, which is capped at what the
-  ; target actually has. Under "free-lunch" the affordability check is skipped, so negative values
-  ; are expected there and the assertion does not apply.
-  report ifelse-value ( not member? "free-lunch" model-structure )
-  [ not any? anima1z with [ energy.supply < 0 ] ]
-  [ true ]
 end
 
 to-report assert-there-no-actions-can-completed-with-0-cost
