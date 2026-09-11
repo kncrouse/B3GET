@@ -660,8 +660,8 @@ to run-runtime-verification-movement-and-signaling
   add-to-runtime-log  "move-toward"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "move-toward")
 
   ; ---------- TURN-RIGHT ----------
-  add-to-runtime-log  "turn-right"              "call-count-within-decisions"                               true      (assert-call-count-within-decisions "turn-right")
-  add-to-runtime-log  "turn-right"              "call-count-matches-actions"                                true      (assert-call-count-matches-actions "turn-right")
+  add-to-runtime-log  "turn-right"              "call-count-within-decisions-plus-turn-left-decisions"      true      (assert-turn-right-calls-within-decisions-plus-turn-left-decisions)
+  add-to-runtime-log  "turn-right"              "calls-match-turn-actions"                                  true      (assert-turn-right-calls-match-turn-actions)
 
   ; ---------- GO-FORWARD ----------
   add-to-runtime-log  "go-forward"              "call-count-within-decisions"                               true      (assert-call-count-within-decisions "go-forward")
@@ -1321,6 +1321,27 @@ end
 to-report assert-calls-to-move-toward-less-than-or-equal-to-number-decisions
   if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "move-toward" <= ( decision-count-for "move-toward" + decision-count-for "move-away-from" )
+end
+
+; ---------------------------------------------------------------------------------------------------------
+; TURN-RIGHT
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-turn-right-calls-within-decisions-plus-turn-left-decisions
+  ; do-actions dispatches BOTH turn-right and turn-left decisions to turn-right (turn-left as
+  ; `turn-right ( - cost )`), the same way move-away-from goes to move-toward -- which v1.2.0's
+  ; move-toward check already allowed for. Exposed by the dine-and-dash fixture, whose genotype uses
+  ; turn-left; BYTE's genotypes never did.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  report ( profiler:calls "turn-right" ) <= ( decision-count-for "turn-right" ) + ( decision-count-for "turn-left" )
+end
+
+to-report assert-turn-right-calls-match-turn-actions
+  ; turn-right records "turn" on its first line for every call, and "turn-right" only when the cost is
+  ; positive -- so a turn-left decision (negated cost) or a negative turn-right weight breaks v1.2.0's
+  ; `calls = "turn-right" actions`. Every call does record exactly one "turn".
+  if not profiler-window-is-valid? [ report "skipped" ]
+  report ( profiler:calls "turn-right" ) = ( action-count-for "turn" )
 end
 
 ; ---------------------------------------------------------------------------------------------------------

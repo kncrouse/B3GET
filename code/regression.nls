@@ -8,6 +8,8 @@
 ;
 ;   regression-test        short: every fixture, 1 seed, 20 ticks, verified at ticks 1, 5, 10, 15, 20
 ;   regression-test-long   thorough: every fixture, 3 seeds, 300 ticks, verified at tick 1 and every 10th
+;   regression-reproduce "fixture" seed tick
+;                          rebuilds the exact state behind a failure and leaves it on screen to inspect
 ;
 ; Both are also in the useful-commands chooser under VERIFICATION.
 ;
@@ -30,8 +32,9 @@
 ;   docs/byte-verification-baseline.csv holds, for each check, how many times v1.2.0's version of it was
 ;   recorded across the BYTE simulations (4,003 recordings from 2,644 simulations, 1.2.0-Beta-2021-07-18) and
 ;   how many of those were false. A failing check is labelled:
-;     NEVER failed in BYTE  -- the strongest signal that something has regressed (or a fixture exercises a
-;                              situation BYTE never reached)
+;     NEVER failed in BYTE  -- new. Either something has regressed, or a fixture reaches a situation BYTE never
+;                              did (the first run found three of the latter: turn-left genotypes, annotation
+;                              turtles, an out-of-range trait in a fixture file). Look before assuming.
 ;     also failed in BYTE   -- a pre-existing problem, not a regression
 ;     revised since BYTE    -- the check's expression changed, so BYTE's rate doesn't apply
 ;   BYTE ran different parameter worlds from these fixtures, so treat the labels as evidence, not proof.
@@ -123,19 +126,7 @@ to run-regression-suite [ run-name seed-list ticks-per-fixture verify-every ]
       let error-text ""
 
       carefully [
-        random-seed this-seed
-        set population item 1 this-fixture
-        set genotype item 2 this-fixture
-        set path-to-experiment "../results/"
-        set simulation-notes ( word run-name " " fixture-name " seed " this-seed )
-        set plant-annual-cycle 1000
-        set plant-seasonality 0.5
-        set plant-daily-cycle 10
-        set plant-quality 5
-        set plant-minimum-neighbors 0
-        set plant-maximum-neighbors 8
-
-        setup
+        regression-setup-fixture this-fixture this-seed run-name
         run-setup-verification
         set fixture-rows ( sentence fixture-rows ( regression-tag-rows this-seed fixture-name "setup" setup-verification-log ) )
 
@@ -197,8 +188,53 @@ to run-regression-suite [ run-name seed-list ticks-per-fixture verify-every ]
 end
 
 ; --------------------------------------------------------------------------------------------------------------------------------------------------
+; REPRODUCING A FAILURE
+;
+;   regression-reproduce "supply-and-demand" 1 20
+;
+; Rebuilds exactly the state a regression-test run had for that fixture and seed at that tick, runs the checks for
+; that tick, prints the per-subroutine summary, and LEAVES THE SIMULATION THERE so you can inspect the animals from
+; the Command Center. The runtime checks consume no random numbers, so it doesn't matter which ticks the original
+; run verified -- the same seed and fixture always reach the same state.
+;
+; Unlike regression-test, this does not put the interface widgets back afterwards: the population, genotype and
+; plant sliders stay set to the fixture's, because the simulation on screen is that fixture's.
+; --------------------------------------------------------------------------------------------------------------------------------------------------
+
+to regression-reproduce [ fixture-name seed-value tick-number ]
+  let matches filter [ fx -> item 0 fx = fixture-name ] regression-fixtures
+  if ( empty? matches ) [
+    user-message ( word "No regression fixture called " fixture-name ". Choose one of: " map [ fx -> item 0 fx ] regression-fixtures )
+    stop ]
+  if ( tick-number < 1 ) [
+    user-message "tick-number must be 1 or more -- use setup and run-setup-verification for tick 0."
+    stop ]
+  regression-setup-fixture item 0 matches seed-value "regression-reproduce"
+  repeat ( tick-number - 1 ) [ go ]
+  run-verification-over-one-tick
+  print-runtime-verification-summary
+  print ( word "Reproduced " fixture-name ", seed " seed-value ", tick " ticks ". The simulation is left at this state." )
+end
+
+; --------------------------------------------------------------------------------------------------------------------------------------------------
 ; HELPERS
 ; --------------------------------------------------------------------------------------------------------------------------------------------------
+
+to regression-setup-fixture [ this-fixture seed-value run-name ]
+  ; The one place a fixture is set up, shared by regression-test and regression-reproduce so they can't drift apart.
+  random-seed seed-value
+  set population item 1 this-fixture
+  set genotype item 2 this-fixture
+  set path-to-experiment "../results/"
+  set simulation-notes ( word run-name " " item 0 this-fixture " seed " seed-value )
+  set plant-annual-cycle 1000
+  set plant-seasonality 0.5
+  set plant-daily-cycle 10
+  set plant-quality 5
+  set plant-minimum-neighbors 0
+  set plant-maximum-neighbors 8
+  setup
+end
 
 to-report regression-tag-rows [ seed-value fixture-name phase log-rows ]
   report map [ r -> ( sentence ( list seed-value fixture-name phase ) r ) ] log-rows
@@ -226,7 +262,7 @@ to-report regression-byte-verdict [ baseline sub-name assertion-name ]
   if ( member? "revised" item 4 b ) [
     report ( word "revised since BYTE, not comparable (v1.2.0's version failed " item 3 b " of " item 2 b ")" ) ]
   if ( item 3 b = 0 ) [
-    report ( word "NEVER failed in BYTE (" item 2 b " recordings) -- likely a regression" ) ]
+    report ( word "NEVER failed in BYTE (" item 2 b " recordings) -- new: either a regression, or a situation BYTE never reached" ) ]
   report ( word "also failed in BYTE: " item 3 b " of " item 2 b " recordings ("
     precision ( 100 * item 3 b / item 2 b ) 1 "%) -- pre-existing" )
 end
@@ -299,7 +335,7 @@ to regression-print-summary [ run-name seed-list ticks-per-fixture verify-every 
       let earliest item 0 fails-for-check
       output-print ( word "  FAIL  " item 0 k " : " item 1 k )
       output-print ( word "        " length fails-for-check " of " measured-for-check " results; fixtures " failed-in )
-      output-print ( word "        reproduce: fixture " item 1 earliest ", seed " item 0 earliest ", tick " item 6 earliest )
+      output-print ( word "        reproduce: regression-reproduce \"" item 1 earliest "\" " item 0 earliest " " item 6 earliest )
       output-print ( word "        BYTE: " regression-byte-verdict baseline item 0 k item 1 k )
     ]
     output-print ""
