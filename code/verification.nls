@@ -67,6 +67,22 @@
 ;     gene/physiolog/treatment counts: no B3GET equivalent yet (same empirical-data pipeline as
 ;     above). Revisit when that pipeline exists.
 ;
+; PROFILER WINDOWS (read this before interpreting any call-count result):
+; Roughly a third of the checks compare profiler:calls against decision or completed-action
+; counts. Those numbers only mean anything when the profiler has recorded EXACTLY ONE tick. The
+; old suite got that for free -- results.nls starts the profiler, lets one full `go` elapse,
+; runs the checks, then stops and resets. Run the same checks outside such a window and
+; profiler:calls returns 0 for everything, which silently turns every `<=` check into a trivial
+; pass and every `=` check into a false failure.
+;
+; So every call-count check now opens with a profiler-window-is-valid? guard and reports
+; "skipped" when no window is open. That logs as SKIP and is counted separately in the summary.
+; A SKIP means "not measured" -- never "passed".
+;
+; To measure them, use run-and-print-verification-over-one-tick, which opens a proper window.
+; See the CAVEAT on run-verification-over-one-tick about results.nls's helper loop competing
+; for control of the profiler.
+;
 ; A NOTE ON RUNNING THESE CHECKS: run-setup-verification and run-runtime-verification (and
 ; everything they call) are read-only -- they never call `random` and never change simulation
 ; state, so calling them during an active simulation will not perturb that simulation's
@@ -75,6 +91,19 @@
 ; reproducing exactly will consume random-number draws and can change what happens next. Run
 ; the unit tests before or after a simulation, not in the middle of one. (This is unrelated to
 ; the "helper" turtle RNG question tracked in B3GET-quantum-chimp issue #2.)
+;
+; HOW TO RUN THIS SUITE -- each of these is a one-call entry point you can type into the
+; Command Center or wire to a button:
+;
+;   run-and-print-verification-unit-tests       -- safe any time a simulation isn't running
+;   run-and-print-setup-verification            -- call once, right after `setup`
+;   run-and-print-runtime-verification          -- state checks; call-count checks report SKIP
+;   run-and-print-verification-over-one-tick    -- advances one tick, measures call counts too
+;   run-and-export-setup-verification           -- as above, but writes CSV instead of printing
+;   run-and-export-runtime-verification
+;
+; Each run-and-... entry point clears the relevant log first, so repeat runs don't accumulate
+; duplicate rows in the summary.
 ;
 ; =================================================================================================================== ;
 
@@ -121,8 +150,24 @@ to run-full-verification-suite
 end
 
 to reset-verification-logs
+  reset-setup-verification-log
+  reset-runtime-verification-log
+end
+
+to reset-setup-verification-log
   set setup-verification-log []
+end
+
+to reset-runtime-verification-log
   set runtime-verification-log []
+end
+
+to-report profiler-window-is-valid?
+  ; True only once the profiler has recorded at least one complete `go` -- the same test
+  ; results.nls applies before it trusts profiler data. Outside such a window profiler:calls
+  ; returns 0 for everything, so every call-count comparison would be meaningless. Checks that
+  ; depend on call counts report "skipped" rather than a phantom failure when this is false.
+  report profiler:calls "go" >= 1
 end
 
 to run-verification-unit-tests
@@ -132,9 +177,10 @@ to run-verification-unit-tests
   ; don't depend on `go` having run at all. See "A NOTE ON RUNNING THESE CHECKS" above --
   ; this is the one part of the suite that is not safe to run mid-simulation.
 
-  add-to-setup-log "generate-timestamp" "timestamp-is-not-empty" true (assert-generate-timestamp-not-empty)
-  add-to-setup-log "generate-timestamp" "timestamp-is-alphanumeric" true (assert-generate-timestamp-alphanumeric)
-  add-to-setup-log "generate-timestamp" "timestamp-is-unique-across-calls" true (assert-generate-timestamp-generates-unique-values)
+  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
+  add-to-setup-log    "generate-timestamp"      "timestamp-is-not-empty"                                    true      (assert-generate-timestamp-not-empty)
+  add-to-setup-log    "generate-timestamp"      "timestamp-is-alphanumeric"                                 true      (assert-generate-timestamp-alphanumeric)
+  add-to-setup-log    "generate-timestamp"      "timestamp-is-unique-across-calls"                          true      (assert-generate-timestamp-generates-unique-values)
 
 end
 
@@ -144,12 +190,13 @@ to run-setup-verification
   ; Checks about the state of the simulation right after `setup` finishes, before `go` has run
   ; at all. Call this once per simulation, immediately after setup.
 
-  add-to-setup-log "setup" "model-version-is-a-non-empty-string" true (assert-model-version-is-a-non-empty-string)
-  add-to-setup-log "setup" "simulation-id-is-a-non-empty-string" true (assert-simulation-id-is-a-non-empty-string)
-  add-to-setup-log "setup" "path-to-experiment-is-set" true (assert-path-to-experiment-is-set)
-  add-to-setup-log "setup" "population-exists-after-setup" true (assert-population-exists-after-setup)
-  add-to-setup-log "setup" "all-individuals-within-world-boundaries" true (assert-all-individuals-within-world-boundaries)
-  add-to-setup-log "setup" "all-labels-are-valid" true (assert-all-labels-are-valid)
+  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
+  add-to-setup-log    "setup"                   "model-version-is-a-non-empty-string"                       true      (assert-model-version-is-a-non-empty-string)
+  add-to-setup-log    "setup"                   "simulation-id-is-a-non-empty-string"                       true      (assert-simulation-id-is-a-non-empty-string)
+  add-to-setup-log    "setup"                   "path-to-experiment-is-set"                                 true      (assert-path-to-experiment-is-set)
+  add-to-setup-log    "setup"                   "population-exists-after-setup"                             true      (assert-population-exists-after-setup)
+  add-to-setup-log    "setup"                   "all-individuals-within-world-boundaries"                   true      (assert-all-individuals-within-world-boundaries)
+  add-to-setup-log    "setup"                   "all-labels-are-valid"                                      true      (assert-all-labels-are-valid)
 
   ; TODO: GenoScope's setup verification also covers CSV import, calibration/validation sample
   ; delineation, and gene/physiolog/treatment counts -- none of which B3GET has yet. Revisit this
@@ -205,7 +252,7 @@ to-report formatted-row [ subroutine-name assertion-name expected actual ]
     ticks
     subroutine-name
     assertion-name
-    (ifelse-value (expected = actual) ["PASS"] ["FAIL"])
+    (ifelse-value (actual = "skipped") ["SKIP"] (expected = actual) ["PASS"] ["FAIL"])
     expected
     actual
   )
@@ -216,6 +263,10 @@ to add-runtime-profiler-log [ subroutine-name benchmark-ms-per-call ]
   ; a hand-calibrated millisecond budget; B3GET doesn't have those budgets calibrated yet (see
   ; the TODO under run-runtime-verification-core below), so nothing calls this yet -- the
   ; mechanism is here, ready for when benchmark numbers exist.
+
+  if not profiler-window-is-valid? [
+    add-to-runtime-log subroutine-name "performance-benchmark" true "skipped"
+    stop ]
 
   let calls profiler:calls subroutine-name
   let total-time profiler:exclusive-time subroutine-name
@@ -256,10 +307,11 @@ to print-verification-summary [ suite-name rows ]
   foreach subroutine-names [ subname ->
     let matches filter [ row -> item subroutine-column row = subname ] rows
     let passed length filter [ row -> item result-column row = "PASS" ] matches
+    let skipped length filter [ row -> item result-column row = "SKIP" ] matches
     let fails filter [ row -> item result-column row = "FAIL" ] matches
-    let total length matches
-    let percent (ifelse-value (total > 0) [ round (100 * passed / total) ] [ 0 ])
-    set results lput (list subname percent passed total fails) results
+    let checked (length matches - skipped)
+    let percent (ifelse-value (checked > 0) [ round (100 * passed / checked) ] [ 0 ])
+    set results lput (list subname percent passed checked fails skipped) results
   ]
 
   set results sort-by [ [a b] -> item 1 a < item 1 b ] results
@@ -268,10 +320,14 @@ to print-verification-summary [ suite-name rows ]
     let subname item 0 r
     let percent item 1 r
     let passed item 2 r
-    let total item 3 r
+    let checked item 3 r
     let fails item 4 r
+    let skipped item 5 r
 
-    output-print (word "  " subname ": " passed "/" total " passed (" percent "%)")
+    ifelse ( checked = 0 )
+    [ output-print (word "  " subname ": " skipped " skipped (no profiler window)") ]
+    [ output-print (word "  " subname ": " passed "/" checked " passed (" percent "%)"
+        (ifelse-value (skipped > 0) [ (word ", " skipped " skipped") ] [ "" ])) ]
 
     if not empty? fails [
       let failed-assertions remove-duplicates map [ row -> item assertion-column row ] fails
@@ -279,6 +335,11 @@ to print-verification-summary [ suite-name rows ]
     ]
   ]
 
+  output-print ""
+  output-print (word "  TOTAL: "
+    (length filter [ row -> item result-column row = "PASS" ] rows) " passed, "
+    (length filter [ row -> item result-column row = "FAIL" ] rows) " failed, "
+    (length filter [ row -> item result-column row = "SKIP" ] rows) " skipped")
   output-print ""
 
 end
@@ -304,17 +365,50 @@ end
 ; ---------------------------------------------------------------------------------------------------------------------------------------------------
 
 to run-and-print-verification-unit-tests
+  reset-setup-verification-log
   run-verification-unit-tests
   print-setup-verification-summary
 end
 
 to run-and-print-setup-verification
+  reset-setup-verification-log
   run-setup-verification
   print-setup-verification-summary
 end
 
 to run-and-print-runtime-verification
+  ; State checks only. The call-count checks need a recorded profiler window, which this does
+  ; NOT open, so they will report SKIP rather than a phantom pass or fail. Use
+  ; run-and-print-verification-over-one-tick when you want those measured too.
+  reset-runtime-verification-log
   run-runtime-verification
+  print-runtime-verification-summary
+end
+
+to run-verification-over-one-tick
+  ; Records exactly one tick of profiler data and then runs the runtime checks against it --
+  ; the same window discipline results.nls uses (start recording, let one full `go` elapse,
+  ; then check). This is what makes the call-count checks meaningful instead of SKIPped.
+  ;
+  ; NOTE: this ADVANCES THE SIMULATION BY ONE TICK. That's unavoidable -- there is nothing to
+  ; count until a tick has actually run.
+  ;
+  ; CAVEAT: results.nls's helper loop also drives the profiler. Whenever any helper exists and
+  ; the profiler is running, that loop calls record-verification then profiler:stop and
+  ; profiler:reset partway through `go`, which would wipe this window before the checks run. If
+  ; the call-count checks still come back SKIPped after using this, that is what happened, and
+  ; the fix is to run the new suite from inside record-verification in results.nls -- i.e. in
+  ; the profiler window that mechanism already opens -- rather than opening a competing one.
+  reset-runtime-verification-log
+  profiler:reset
+  profiler:start
+  go
+  profiler:stop
+  run-runtime-verification
+end
+
+to run-and-print-verification-over-one-tick
+  run-verification-over-one-tick
   print-runtime-verification-summary
 end
 
@@ -364,404 +458,412 @@ end
 to run-runtime-verification-core
   set code-location "run-runtime-verification-core"
 
+  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
   ; ---------- GO ----------
-  add-to-runtime-log "go" "all-individuals-either-gestatee-infant-juvenile-or-adult" true (assert-all-individuals-either-gestatee-infant-juvenile-or-adult)
+  add-to-runtime-log  "go"                      "all-individuals-either-gestatee-infant-juvenile-or-adult"  true      (assert-all-individuals-either-gestatee-infant-juvenile-or-adult)
 
   ; ---------- MODEL STRUCTURE ----------
-  add-to-runtime-log "go" "not-any-individuals-with-negative-energy-supply" true (assert-not-any-individuals-with-negative-energy-supply)
-  add-to-runtime-log "go" "there-population-level-variation-in-body-size" true (assert-there-population-level-variation-in-body-size)
+  add-to-runtime-log  "go"                      "not-any-individuals-with-negative-energy-supply"           true      (assert-not-any-individuals-with-negative-energy-supply)
+  add-to-runtime-log  "go"                      "there-population-level-variation-in-body-size"             true      (assert-there-population-level-variation-in-body-size)
 
   ; ---------- PLANTS-UPDATE ----------
-  add-to-runtime-log "plants-update" "plants-only-updated-once-timestep" true (assert-plants-only-updated-once-timestep)
-  add-to-runtime-log "plants-update" "no-plants-energy-supply-exceeds-maximum-allowed" true (assert-no-plants-energy-supply-exceeds-maximum-allowed)
+  add-to-runtime-log  "plants-update"           "plants-only-updated-once-timestep"                         true      (assert-plants-only-updated-once-timestep)
+  add-to-runtime-log  "plants-update"           "no-plants-energy-supply-exceeds-maximum-allowed"           true      (assert-no-plants-energy-supply-exceeds-maximum-allowed)
 
   ; ---------- DETERIORATE ----------
-  add-to-runtime-log "deteriorate" "calls-to-deteriorate-same-as-non-decayed-individuals" true (assert-calls-to-deteriorate-same-as-non-decayed-individuals)
+  add-to-runtime-log  "deteriorate"             "calls-to-deteriorate-same-as-non-decayed-individuals"      true      (assert-calls-to-deteriorate-same-as-non-decayed-individuals)
 
   ; ---------- UPDATE-APPEARANCE ----------
-  add-to-runtime-log "update-appearance" "all-individuals-body-size-between-0-and-1" true (assert-all-individuals-body-size-between-0-and-1)
+  add-to-runtime-log  "update-appearance"       "all-individuals-body-size-between-0-and-1"                 true      (assert-all-individuals-body-size-between-0-and-1)
 
   ; ---------- GET-SHAPE ----------
-  add-to-runtime-log "get-shape" "all-female-individuals-circle-shaped" true (assert-all-female-individuals-circle-shaped)
-  add-to-runtime-log "get-shape" "all-male-individuals-triangle-shaped" true (assert-all-male-individuals-triangle-shaped)
+  add-to-runtime-log  "get-shape"               "all-female-individuals-circle-shaped"                      true      (assert-all-female-individuals-circle-shaped)
+  add-to-runtime-log  "get-shape"               "all-male-individuals-triangle-shaped"                      true      (assert-all-male-individuals-triangle-shaped)
 
   ; ---------- DO-ACTIONS ----------
-  add-to-runtime-log "do-actions" "calls-to-actions-same-as-number-living-individuals" true (assert-calls-to-actions-same-as-number-living-individuals)
-  add-to-runtime-log "do-actions" "individuals-not-completed-actions-with-energy-0" true (assert-individuals-not-completed-actions-with-energy-0)
-  add-to-runtime-log "do-actions" "there-no-actions-can-completed-with-0-cost" true (assert-there-no-actions-can-completed-with-0-cost)
-  add-to-runtime-log "do-actions" "dead-individuals-not-completed-any-actions" true (assert-dead-individuals-not-completed-any-actions)
-  add-to-runtime-log "do-actions" "not-any-living-individuals-higher-energy-cost-than-energy-gains" true (assert-not-any-living-individuals-higher-energy-cost-than-energy-gains)
+  add-to-runtime-log  "do-actions"              "calls-to-actions-same-as-number-living-individuals"        true      (assert-calls-to-actions-same-as-number-living-individuals)
+  add-to-runtime-log  "do-actions"              "individuals-not-completed-actions-with-energy-0"           true      (assert-individuals-not-completed-actions-with-energy-0)
+  add-to-runtime-log  "do-actions"              "there-no-actions-can-completed-with-0-cost"                true      (assert-there-no-actions-can-completed-with-0-cost)
+  add-to-runtime-log  "do-actions"              "dead-individuals-not-completed-any-actions"                true      (assert-dead-individuals-not-completed-any-actions)
+  add-to-runtime-log  "do-actions"              "not-any-living-individuals-higher-energy-cost-than-energy-gains" true      (assert-not-any-living-individuals-higher-energy-cost-than-energy-gains)
 end
 
 to run-runtime-verification-perception-and-decisions
   set code-location "run-runtime-verification-perception-and-decisions"
 
+  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
   ; ---------- CONSIDER-ENVIRONMENT ----------
-  add-to-runtime-log "consider-environment" "individual-calls-to-consider-environment-same-number-as-living-individuals" true (assert-individual-calls-to-consider-environment-same-number-as-living-individuals)
-  add-to-runtime-log "consider-environment" "there-not-any-individuals-not-anima1s" true (assert-there-not-any-individuals-not-anima1s)
-  add-to-runtime-log "consider-environment" "not-any-individuals-with-no-day-perception-can-see-environment-during-day" true (assert-not-any-individuals-with-no-day-perception-can-see-environment-during-day)
-  add-to-runtime-log "consider-environment" "not-any-individuals-with-no-night-perception-can-see-environment-during-night" true (assert-not-any-individuals-with-no-night-perception-can-see-environment-during-night)
-  add-to-runtime-log "consider-environment" "not-any-individuals-with-no-visual-range-can-see-environment" true (assert-not-any-individuals-with-no-visual-range-can-see-environment)
-  add-to-runtime-log "consider-environment" "not-any-individuals-with-no-visual-angle-can-see-environment" true (assert-not-any-individuals-with-no-visual-angle-can-see-environment)
-  add-to-runtime-log "consider-environment" "gestatees-can-always-see-living-mothers" true (assert-gestatees-can-always-see-living-mothers)
-  add-to-runtime-log "consider-environment" "individuals-alive-can-see-carried-offpsring" true (assert-individuals-alive-can-see-carried-offpsring)
-  add-to-runtime-log "consider-environment" "there-no-duplicates-in-my-environment" true (assert-there-no-duplicates-in-my-environment)
-  add-to-runtime-log "consider-environment" "dead-individuals-not-anything-in-my-environment" true (assert-dead-individuals-not-anything-in-my-environment)
-  add-to-runtime-log "consider-environment" "not-any-fully-decayed-individuals-in-someones-my-environment" true (assert-not-any-fully-decayed-individuals-in-someones-my-environment)
+  add-to-runtime-log  "consider-environment"    "individual-calls-to-consider-environment-same-number-as-living-individuals" true      (assert-individual-calls-to-consider-environment-same-number-as-living-individuals)
+  add-to-runtime-log  "consider-environment"    "there-not-any-individuals-not-anima1s"                     true      (assert-there-not-any-individuals-not-anima1s)
+  add-to-runtime-log  "consider-environment"    "not-any-individuals-with-no-day-perception-can-see-environment-during-day" true      (assert-not-any-individuals-with-no-day-perception-can-see-environment-during-day)
+  add-to-runtime-log  "consider-environment"    "not-any-individuals-with-no-night-perception-can-see-environment-during-night" true      (assert-not-any-individuals-with-no-night-perception-can-see-environment-during-night)
+  add-to-runtime-log  "consider-environment"    "not-any-individuals-with-no-visual-range-can-see-environment" true      (assert-not-any-individuals-with-no-visual-range-can-see-environment)
+  add-to-runtime-log  "consider-environment"    "not-any-individuals-with-no-visual-angle-can-see-environment" true      (assert-not-any-individuals-with-no-visual-angle-can-see-environment)
+  add-to-runtime-log  "consider-environment"    "gestatees-can-always-see-living-mothers"                   true      (assert-gestatees-can-always-see-living-mothers)
+  add-to-runtime-log  "consider-environment"    "individuals-alive-can-see-carried-offpsring"               true      (assert-individuals-alive-can-see-carried-offpsring)
+  add-to-runtime-log  "consider-environment"    "there-no-duplicates-in-my-environment"                     true      (assert-there-no-duplicates-in-my-environment)
+  add-to-runtime-log  "consider-environment"    "dead-individuals-not-anything-in-my-environment"           true      (assert-dead-individuals-not-anything-in-my-environment)
+  add-to-runtime-log  "consider-environment"    "not-any-fully-decayed-individuals-in-someones-my-environment" true      (assert-not-any-fully-decayed-individuals-in-someones-my-environment)
 
   ; ---------- MAKE-DECISIONS ----------
-  add-to-runtime-log "make-decisions" "every-individuals-alive-decision-vectors" true (assert-every-individuals-alive-decision-vectors)
-  add-to-runtime-log "make-decisions" "dead-individuals-not-any-decision-vectors" true (assert-dead-individuals-not-any-decision-vectors)
-  add-to-runtime-log "make-decisions" "gestatees-not-target-non-maternal-others" true (assert-gestatees-not-target-non-maternal-others)
-  add-to-runtime-log "make-decisions" "no-male-individuals-can-see-gestatee" true (assert-no-male-individuals-can-see-gestatee)
-  add-to-runtime-log "make-decisions" "no-female-individuals-can-see-gestatee-isnt-own-offspring" true (assert-no-female-individuals-can-see-gestatee-isnt-own-offspring)
+  add-to-runtime-log  "make-decisions"          "every-individuals-alive-decision-vectors"                  true      (assert-every-individuals-alive-decision-vectors)
+  add-to-runtime-log  "make-decisions"          "dead-individuals-not-any-decision-vectors"                 true      (assert-dead-individuals-not-any-decision-vectors)
+  add-to-runtime-log  "make-decisions"          "gestatees-not-target-non-maternal-others"                  true      (assert-gestatees-not-target-non-maternal-others)
+  add-to-runtime-log  "make-decisions"          "no-male-individuals-can-see-gestatee"                      true      (assert-no-male-individuals-can-see-gestatee)
+  add-to-runtime-log  "make-decisions"          "no-female-individuals-can-see-gestatee-isnt-own-offspring" true      (assert-no-female-individuals-can-see-gestatee-isnt-own-offspring)
 end
 
 to run-runtime-verification-traits
   set code-location "run-runtime-verification-traits"
 
+  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
   ; ---------- SUVIVAL-CHANCE ----------
-  add-to-runtime-log "survival-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "survival-chance")
-  add-to-runtime-log "survival-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "survival-chance")
-  add-to-runtime-log "survival-chance" "all-individuals-survival-chance-between-zero-and-one" true (assert-all-individuals-survival-chance-between-zero-and-one)
-  add-to-runtime-log "survival-chance" "there-not-any-individuals-low-survival-chance-and-alive" true (assert-there-not-any-individuals-low-survival-chance-and-alive)
+  add-to-runtime-log  "survival-chance"         "call-count-within-decisions"                               true      (assert-call-count-within-decisions "survival-chance")
+  add-to-runtime-log  "survival-chance"         "call-count-matches-actions"                                true      (assert-call-count-matches-actions "survival-chance")
+  add-to-runtime-log  "survival-chance"         "all-individuals-survival-chance-between-zero-and-one"      true      (assert-all-individuals-survival-chance-between-zero-and-one)
+  add-to-runtime-log  "survival-chance"         "there-not-any-individuals-low-survival-chance-and-alive"   true      (assert-there-not-any-individuals-low-survival-chance-and-alive)
 
   ; ---------- BODY-SIZE ----------
-  add-to-runtime-log "body-size" "call-count-within-decisions" true (assert-call-count-within-decisions "body-size")
-  add-to-runtime-log "body-size" "call-count-matches-actions" true (assert-call-count-matches-actions "body-size")
-  add-to-runtime-log "body-size" "all-individuals-body-size-between-zero-and-one" true (assert-all-individuals-body-size-between-zero-and-one)
-  add-to-runtime-log "body-size" "infants-larger-than-gestatees" true (assert-infants-larger-than-gestatees)
-  add-to-runtime-log "body-size" "juveniles-larger-than-infants" true (assert-juveniles-larger-than-infants)
-  add-to-runtime-log "body-size" "adults-larger-than-juveniles" true (assert-adults-larger-than-juveniles)
+  add-to-runtime-log  "body-size"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "body-size")
+  add-to-runtime-log  "body-size"               "call-count-matches-actions"                                true      (assert-call-count-matches-actions "body-size")
+  add-to-runtime-log  "body-size"               "all-individuals-body-size-between-zero-and-one"            true      (assert-all-individuals-body-size-between-zero-and-one)
+  add-to-runtime-log  "body-size"               "infants-larger-than-gestatees"                             true      (assert-infants-larger-than-gestatees)
+  add-to-runtime-log  "body-size"               "juveniles-larger-than-infants"                             true      (assert-juveniles-larger-than-infants)
+  add-to-runtime-log  "body-size"               "adults-larger-than-juveniles"                              true      (assert-adults-larger-than-juveniles)
 
   ; ---------- BODY-SHADE ----------
-  add-to-runtime-log "body-shade" "call-count-within-decisions" true (assert-call-count-within-decisions "body-shade")
-  add-to-runtime-log "body-shade" "call-count-matches-actions" true (assert-call-count-matches-actions "body-shade")
-  add-to-runtime-log "body-shade" "all-individuals-body-shade-between-zero-and-one" true (assert-all-individuals-body-shade-between-zero-and-one)
+  add-to-runtime-log  "body-shade"              "call-count-within-decisions"                               true      (assert-call-count-within-decisions "body-shade")
+  add-to-runtime-log  "body-shade"              "call-count-matches-actions"                                true      (assert-call-count-matches-actions "body-shade")
+  add-to-runtime-log  "body-shade"              "all-individuals-body-shade-between-zero-and-one"           true      (assert-all-individuals-body-shade-between-zero-and-one)
 
   ; ---------- VISUAL-RANGE ----------
-  add-to-runtime-log "visual-range" "call-count-within-decisions" true (assert-call-count-within-decisions "visual-range")
-  add-to-runtime-log "visual-range" "call-count-matches-actions" true (assert-call-count-matches-actions "visual-range")
-  add-to-runtime-log "visual-range" "all-agents-visual-range-between-zero-and-one" true (assert-all-agents-visual-range-between-zero-and-one)
-  add-to-runtime-log "visual-range" "adults-higher-visual-range-than-younger-individuals" true (assert-adults-higher-visual-range-than-younger-individuals)
+  add-to-runtime-log  "visual-range"            "call-count-within-decisions"                               true      (assert-call-count-within-decisions "visual-range")
+  add-to-runtime-log  "visual-range"            "call-count-matches-actions"                                true      (assert-call-count-matches-actions "visual-range")
+  add-to-runtime-log  "visual-range"            "all-agents-visual-range-between-zero-and-one"              true      (assert-all-agents-visual-range-between-zero-and-one)
+  add-to-runtime-log  "visual-range"            "adults-higher-visual-range-than-younger-individuals"       true      (assert-adults-higher-visual-range-than-younger-individuals)
 
   ; ---------- VISUAL-ANGLE ----------
-  add-to-runtime-log "visual-angle" "call-count-within-decisions" true (assert-call-count-within-decisions "visual-angle")
-  add-to-runtime-log "visual-angle" "call-count-matches-actions" true (assert-call-count-matches-actions "visual-angle")
-  add-to-runtime-log "visual-angle" "all-individuals-visual-angle-between-zero-and-one" true (assert-all-individuals-visual-angle-between-zero-and-one)
-  add-to-runtime-log "visual-angle" "adults-higher-visual-angle-than-younger-individuals" true (assert-adults-higher-visual-angle-than-younger-individuals)
+  add-to-runtime-log  "visual-angle"            "call-count-within-decisions"                               true      (assert-call-count-within-decisions "visual-angle")
+  add-to-runtime-log  "visual-angle"            "call-count-matches-actions"                                true      (assert-call-count-matches-actions "visual-angle")
+  add-to-runtime-log  "visual-angle"            "all-individuals-visual-angle-between-zero-and-one"         true      (assert-all-individuals-visual-angle-between-zero-and-one)
+  add-to-runtime-log  "visual-angle"            "adults-higher-visual-angle-than-younger-individuals"       true      (assert-adults-higher-visual-angle-than-younger-individuals)
 
   ; ---------- DAY-PERCEPTION ----------
-  add-to-runtime-log "day-perception" "call-count-within-decisions" true (assert-call-count-within-decisions "day-perception")
-  add-to-runtime-log "day-perception" "call-count-matches-actions" true (assert-call-count-matches-actions "day-perception")
-  add-to-runtime-log "day-perception" "all-individuals-day-perception-between-zero-and-one" true (assert-all-individuals-day-perception-between-zero-and-one)
-  add-to-runtime-log "day-perception" "adults-more-day-perceptive-than-younger-individuals" true (assert-adults-more-day-perceptive-than-younger-individuals)
+  add-to-runtime-log  "day-perception"          "call-count-within-decisions"                               true      (assert-call-count-within-decisions "day-perception")
+  add-to-runtime-log  "day-perception"          "call-count-matches-actions"                                true      (assert-call-count-matches-actions "day-perception")
+  add-to-runtime-log  "day-perception"          "all-individuals-day-perception-between-zero-and-one"       true      (assert-all-individuals-day-perception-between-zero-and-one)
+  add-to-runtime-log  "day-perception"          "adults-more-day-perceptive-than-younger-individuals"       true      (assert-adults-more-day-perceptive-than-younger-individuals)
 
   ; ---------- NIGHT-PERCEPTION ----------
-  add-to-runtime-log "night-perception" "call-count-within-decisions" true (assert-call-count-within-decisions "night-perception")
-  add-to-runtime-log "night-perception" "call-count-matches-actions" true (assert-call-count-matches-actions "night-perception")
-  add-to-runtime-log "night-perception" "all-agents-night-perception-between-zero-and-one" true (assert-all-agents-night-perception-between-zero-and-one)
-  add-to-runtime-log "night-perception" "adults-more-night-perceptive-than-younger-individuals" true (assert-adults-more-night-perceptive-than-younger-individuals)
+  add-to-runtime-log  "night-perception"        "call-count-within-decisions"                               true      (assert-call-count-within-decisions "night-perception")
+  add-to-runtime-log  "night-perception"        "call-count-matches-actions"                                true      (assert-call-count-matches-actions "night-perception")
+  add-to-runtime-log  "night-perception"        "all-agents-night-perception-between-zero-and-one"          true      (assert-all-agents-night-perception-between-zero-and-one)
+  add-to-runtime-log  "night-perception"        "adults-more-night-perceptive-than-younger-individuals"     true      (assert-adults-more-night-perceptive-than-younger-individuals)
 
   ; ---------- CONCEPTION-CHANCE ----------
-  add-to-runtime-log "conception-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "conception-chance")
-  add-to-runtime-log "conception-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "conception-chance")
-  add-to-runtime-log "conception-chance" "all-individuals-conception-chance-between-zero-and-one" true (assert-all-individuals-conception-chance-between-zero-and-one)
-  add-to-runtime-log "conception-chance" "adults-higher-conception-chance-than-non-adults" true (assert-adults-higher-conception-chance-than-non-adults)
-  add-to-runtime-log "conception-chance" "adults-with-offspring-non-zero-conception-chance" true (assert-adults-with-offspring-non-zero-conception-chance)
+  add-to-runtime-log  "conception-chance"       "call-count-within-decisions"                               true      (assert-call-count-within-decisions "conception-chance")
+  add-to-runtime-log  "conception-chance"       "call-count-matches-actions"                                true      (assert-call-count-matches-actions "conception-chance")
+  add-to-runtime-log  "conception-chance"       "all-individuals-conception-chance-between-zero-and-one"    true      (assert-all-individuals-conception-chance-between-zero-and-one)
+  add-to-runtime-log  "conception-chance"       "adults-higher-conception-chance-than-non-adults"           true      (assert-adults-higher-conception-chance-than-non-adults)
+  add-to-runtime-log  "conception-chance"       "adults-with-offspring-non-zero-conception-chance"          true      (assert-adults-with-offspring-non-zero-conception-chance)
 
   ; ---------- BITE-CAPACITY ----------
-  add-to-runtime-log "bite-capacity" "call-count-within-decisions" true (assert-call-count-within-decisions "bite-capacity")
-  add-to-runtime-log "bite-capacity" "call-count-matches-actions" true (assert-call-count-matches-actions "bite-capacity")
-  add-to-runtime-log "bite-capacity" "all-individuals-bite-capacity-between-zero-and-one" true (assert-all-individuals-bite-capacity-between-zero-and-one)
-  add-to-runtime-log "bite-capacity" "juveniles-and-adults-non-zero-bite-capacity" true (assert-juveniles-and-adults-non-zero-bite-capacity)
+  add-to-runtime-log  "bite-capacity"           "call-count-within-decisions"                               true      (assert-call-count-within-decisions "bite-capacity")
+  add-to-runtime-log  "bite-capacity"           "call-count-matches-actions"                                true      (assert-call-count-matches-actions "bite-capacity")
+  add-to-runtime-log  "bite-capacity"           "all-individuals-bite-capacity-between-zero-and-one"        true      (assert-all-individuals-bite-capacity-between-zero-and-one)
+  add-to-runtime-log  "bite-capacity"           "juveniles-and-adults-non-zero-bite-capacity"               true      (assert-juveniles-and-adults-non-zero-bite-capacity)
 
   ; ---------- MUTATION-CHANCE ----------
-  add-to-runtime-log "mutation-chance" "call-count-within-decisions" true (assert-call-count-within-decisions "mutation-chance")
-  add-to-runtime-log "mutation-chance" "call-count-matches-actions" true (assert-call-count-matches-actions "mutation-chance")
-  add-to-runtime-log "mutation-chance" "all-individuals-mutation-chance-between-zero-and-one" true (assert-all-individuals-mutation-chance-between-zero-and-one)
+  add-to-runtime-log  "mutation-chance"         "call-count-within-decisions"                               true      (assert-call-count-within-decisions "mutation-chance")
+  add-to-runtime-log  "mutation-chance"         "call-count-matches-actions"                                true      (assert-call-count-matches-actions "mutation-chance")
+  add-to-runtime-log  "mutation-chance"         "all-individuals-mutation-chance-between-zero-and-one"      true      (assert-all-individuals-mutation-chance-between-zero-and-one)
 
   ; ---------- SEX-RATIO ----------
-  add-to-runtime-log "sex-ratio" "call-count-within-decisions" true (assert-call-count-within-decisions "sex-ratio")
-  add-to-runtime-log "sex-ratio" "call-count-matches-actions" true (assert-call-count-matches-actions "sex-ratio")
-  add-to-runtime-log "sex-ratio" "all-individuals-sex-ratio-preference-between-zero-and-one" true (assert-all-individuals-sex-ratio-preference-between-zero-and-one)
-  add-to-runtime-log "sex-ratio" "there-some-female-individuals" true (assert-there-some-female-individuals)
-  add-to-runtime-log "sex-ratio" "there-some-male-individuals" true (assert-there-some-male-individuals)
+  add-to-runtime-log  "sex-ratio"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "sex-ratio")
+  add-to-runtime-log  "sex-ratio"               "call-count-matches-actions"                                true      (assert-call-count-matches-actions "sex-ratio")
+  add-to-runtime-log  "sex-ratio"               "all-individuals-sex-ratio-preference-between-zero-and-one" true      (assert-all-individuals-sex-ratio-preference-between-zero-and-one)
+  add-to-runtime-log  "sex-ratio"               "there-some-female-individuals"                             true      (assert-there-some-female-individuals)
+  add-to-runtime-log  "sex-ratio"               "there-some-male-individuals"                               true      (assert-there-some-male-individuals)
 
   ; ---------- LITTER-SIZE ----------
-  add-to-runtime-log "litter-size" "call-count-within-decisions" true (assert-call-count-within-decisions "litter-size")
-  add-to-runtime-log "litter-size" "call-count-matches-actions" true (assert-call-count-matches-actions "litter-size")
-  add-to-runtime-log "litter-size" "all-individuals-litter-size-index-between-zero-and-one" true (assert-all-individuals-litter-size-index-between-zero-and-one)
+  add-to-runtime-log  "litter-size"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "litter-size")
+  add-to-runtime-log  "litter-size"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "litter-size")
+  add-to-runtime-log  "litter-size"             "all-individuals-litter-size-index-between-zero-and-one"    true      (assert-all-individuals-litter-size-index-between-zero-and-one)
 end
 
 to run-runtime-verification-movement-and-signaling
   set code-location "run-runtime-verification-movement-and-signaling"
 
+  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
   ; ---------- MOVE-TOWARD ----------
-  add-to-runtime-log "move-toward" "calls-to-move-toward-less-than-or-equal-to-number-decisions" true (assert-calls-to-move-toward-less-than-or-equal-to-number-decisions)
-  add-to-runtime-log "move-toward" "call-count-matches-actions" true (assert-call-count-matches-actions "move-toward")
+  add-to-runtime-log  "move-toward"             "calls-to-move-toward-less-than-or-equal-to-number-decisions" true      (assert-calls-to-move-toward-less-than-or-equal-to-number-decisions)
+  add-to-runtime-log  "move-toward"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "move-toward")
 
   ; ---------- TURN-RIGHT ----------
-  add-to-runtime-log "turn-right" "call-count-within-decisions" true (assert-call-count-within-decisions "turn-right")
-  add-to-runtime-log "turn-right" "call-count-matches-actions" true (assert-call-count-matches-actions "turn-right")
+  add-to-runtime-log  "turn-right"              "call-count-within-decisions"                               true      (assert-call-count-within-decisions "turn-right")
+  add-to-runtime-log  "turn-right"              "call-count-matches-actions"                                true      (assert-call-count-matches-actions "turn-right")
 
   ; ---------- GO-FORWARD ----------
-  add-to-runtime-log "go-forward" "call-count-within-decisions" true (assert-call-count-within-decisions "go-forward")
-  add-to-runtime-log "go-forward" "call-count-matches-actions" true (assert-call-count-matches-actions "go-forward")
-  add-to-runtime-log "go-forward" "gestatees-not-move-forward" true (assert-gestatees-not-move-forward)
-  add-to-runtime-log "go-forward" "individuals-travel-more-as-they-get-older" true (assert-individuals-travel-more-as-they-get-older)
-  add-to-runtime-log "go-forward" "individuals-traveled-forward-travel-distance-greater-than-0" true (assert-individuals-traveled-forward-travel-distance-greater-than-0)
+  add-to-runtime-log  "go-forward"              "call-count-within-decisions"                               true      (assert-call-count-within-decisions "go-forward")
+  add-to-runtime-log  "go-forward"              "call-count-matches-actions"                                true      (assert-call-count-matches-actions "go-forward")
+  add-to-runtime-log  "go-forward"              "gestatees-not-move-forward"                                true      (assert-gestatees-not-move-forward)
+  add-to-runtime-log  "go-forward"              "individuals-travel-more-as-they-get-older"                 true      (assert-individuals-travel-more-as-they-get-older)
+  add-to-runtime-log  "go-forward"              "individuals-traveled-forward-travel-distance-greater-than-0" true      (assert-individuals-traveled-forward-travel-distance-greater-than-0)
 
   ; ---------- HIDE ----------
-  add-to-runtime-log "hide" "call-count-within-decisions" true (assert-call-count-within-decisions "hide")
-  add-to-runtime-log "hide" "call-count-matches-actions" true (assert-call-count-matches-actions "hide")
-  add-to-runtime-log "hide" "individuals-hidden-not-seen-by-others" true (assert-individuals-hidden-not-seen-by-others)
+  add-to-runtime-log  "hide"                    "call-count-within-decisions"                               true      (assert-call-count-within-decisions "hide")
+  add-to-runtime-log  "hide"                    "call-count-matches-actions"                                true      (assert-call-count-matches-actions "hide")
+  add-to-runtime-log  "hide"                    "individuals-hidden-not-seen-by-others"                     true      (assert-individuals-hidden-not-seen-by-others)
 
   ; ---------- REST ----------
-  add-to-runtime-log "rest" "call-count-within-decisions" true (assert-call-count-within-decisions "rest")
-  add-to-runtime-log "rest" "call-count-matches-actions" true (assert-call-count-matches-actions "rest")
-  add-to-runtime-log "rest" "no-one-resting-and-performing-actions-only-done-when-not-resting" true (assert-no-one-resting-and-performing-actions-only-done-when-not-resting)
+  add-to-runtime-log  "rest"                    "call-count-within-decisions"                               true      (assert-call-count-within-decisions "rest")
+  add-to-runtime-log  "rest"                    "call-count-matches-actions"                                true      (assert-call-count-matches-actions "rest")
+  add-to-runtime-log  "rest"                    "no-one-resting-and-performing-actions-only-done-when-not-resting" true      (assert-no-one-resting-and-performing-actions-only-done-when-not-resting)
 
   ; ---------- SIGNALING ----------
-  add-to-runtime-log "yellow-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "yellow-signal")
-  add-to-runtime-log "yellow-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "yellow-signal")
-  add-to-runtime-log "red-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "red-signal")
-  add-to-runtime-log "red-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "red-signal")
-  add-to-runtime-log "blue-signal" "call-count-within-decisions" true (assert-call-count-within-decisions "blue-signal")
-  add-to-runtime-log "blue-signal" "call-count-matches-actions" true (assert-call-count-matches-actions "blue-signal")
-  add-to-runtime-log "yellow-signal" "all-individuals-yellow-chance-between-zero-and-one" true (assert-all-individuals-yellow-chance-between-zero-and-one)
-  add-to-runtime-log "red-signal" "all-individuals-red-chance-between-zero-and-one" true (assert-all-individuals-red-chance-between-zero-and-one)
-  add-to-runtime-log "blue-signal" "all-individuals-blue-chance-between-zero-and-one" true (assert-all-individuals-blue-chance-between-zero-and-one)
+  add-to-runtime-log  "yellow-signal"           "call-count-within-decisions"                               true      (assert-call-count-within-decisions "yellow-signal")
+  add-to-runtime-log  "yellow-signal"           "call-count-matches-actions"                                true      (assert-call-count-matches-actions "yellow-signal")
+  add-to-runtime-log  "red-signal"              "call-count-within-decisions"                               true      (assert-call-count-within-decisions "red-signal")
+  add-to-runtime-log  "red-signal"              "call-count-matches-actions"                                true      (assert-call-count-matches-actions "red-signal")
+  add-to-runtime-log  "blue-signal"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "blue-signal")
+  add-to-runtime-log  "blue-signal"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "blue-signal")
+  add-to-runtime-log  "yellow-signal"           "all-individuals-yellow-chance-between-zero-and-one"        true      (assert-all-individuals-yellow-chance-between-zero-and-one)
+  add-to-runtime-log  "red-signal"              "all-individuals-red-chance-between-zero-and-one"           true      (assert-all-individuals-red-chance-between-zero-and-one)
+  add-to-runtime-log  "blue-signal"             "all-individuals-blue-chance-between-zero-and-one"          true      (assert-all-individuals-blue-chance-between-zero-and-one)
 end
 
 to run-runtime-verification-life-history
   set code-location "run-runtime-verification-life-history"
 
+  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
   ; ---------- CHECK-INFANCY ----------
-  add-to-runtime-log "check-infancy" "call-count-within-decisions" true (assert-call-count-within-decisions "check-infancy")
-  add-to-runtime-log "check-infancy" "call-count-matches-actions" true (assert-call-count-matches-actions "check-infancy")
-  add-to-runtime-log "check-infancy" "all-individuals-infancy-chance-between-zero-and-one" true (assert-all-individuals-infancy-chance-between-zero-and-one)
-  add-to-runtime-log "check-infancy" "other-individuals-higher-infancy-chance-than-gestatees" true (assert-other-individuals-higher-infancy-chance-than-gestatees)
-  add-to-runtime-log "check-infancy" "infants-not-check-infancy" true (assert-infants-not-check-infancy)
-  add-to-runtime-log "check-infancy" "juveniles-not-check-infancy" true (assert-juveniles-not-check-infancy)
-  add-to-runtime-log "check-infancy" "adults-not-check-infancy" true (assert-adults-not-check-infancy)
+  add-to-runtime-log  "check-infancy"           "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-infancy")
+  add-to-runtime-log  "check-infancy"           "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-infancy")
+  add-to-runtime-log  "check-infancy"           "all-individuals-infancy-chance-between-zero-and-one"       true      (assert-all-individuals-infancy-chance-between-zero-and-one)
+  add-to-runtime-log  "check-infancy"           "other-individuals-higher-infancy-chance-than-gestatees"    true      (assert-other-individuals-higher-infancy-chance-than-gestatees)
+  add-to-runtime-log  "check-infancy"           "infants-not-check-infancy"                                 true      (assert-infants-not-check-infancy)
+  add-to-runtime-log  "check-infancy"           "juveniles-not-check-infancy"                               true      (assert-juveniles-not-check-infancy)
+  add-to-runtime-log  "check-infancy"           "adults-not-check-infancy"                                  true      (assert-adults-not-check-infancy)
 
   ; ---------- CHECK-BIRTH ----------
-  add-to-runtime-log "check-birth" "call-count-within-decisions" true (assert-call-count-within-decisions "check-birth")
-  add-to-runtime-log "check-birth" "call-count-matches-actions" true (assert-call-count-matches-actions "check-birth")
-  add-to-runtime-log "check-birth" "all-individuals-birthing-chance-between-zero-and-one" true (assert-all-individuals-birthing-chance-between-zero-and-one)
-  add-to-runtime-log "check-birth" "pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals" true (assert-pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals)
-  add-to-runtime-log "check-birth" "there-at-least-one-pregnant-individual" true (assert-there-at-least-one-pregnant-individual)
-  add-to-runtime-log "check-birth" "infants-not-check-birth" true (assert-infants-not-check-birth)
-  add-to-runtime-log "check-birth" "juveniles-not-check-birth" true (assert-juveniles-not-check-birth)
-  add-to-runtime-log "check-birth" "adult-males-not-check-birth" true (assert-adult-males-not-check-birth)
+  add-to-runtime-log  "check-birth"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-birth")
+  add-to-runtime-log  "check-birth"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-birth")
+  add-to-runtime-log  "check-birth"             "all-individuals-birthing-chance-between-zero-and-one"      true      (assert-all-individuals-birthing-chance-between-zero-and-one)
+  add-to-runtime-log  "check-birth"             "pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals" true      (assert-pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals)
+  add-to-runtime-log  "check-birth"             "there-at-least-one-pregnant-individual"                    true      (assert-there-at-least-one-pregnant-individual)
+  add-to-runtime-log  "check-birth"             "infants-not-check-birth"                                   true      (assert-infants-not-check-birth)
+  add-to-runtime-log  "check-birth"             "juveniles-not-check-birth"                                 true      (assert-juveniles-not-check-birth)
+  add-to-runtime-log  "check-birth"             "adult-males-not-check-birth"                               true      (assert-adult-males-not-check-birth)
 
   ; ---------- GIVE-BIRTH ----------
-  add-to-runtime-log "give-birth" "calls-to-give-birth-equal-to-calls-to-update-to-infant" true (assert-calls-to-give-birth-equal-to-calls-to-update-to-infant)
-  add-to-runtime-log "check-birth" "not-any-individuals-not-adult-females-and-give-birth" true (assert-not-any-individuals-not-adult-females-and-give-birth)
+  add-to-runtime-log  "give-birth"              "calls-to-give-birth-equal-to-calls-to-update-to-infant"    true      (assert-calls-to-give-birth-equal-to-calls-to-update-to-infant)
+  add-to-runtime-log  "check-birth"             "not-any-individuals-not-adult-females-and-give-birth"      true      (assert-not-any-individuals-not-adult-females-and-give-birth)
 
   ; ---------- UPDATE-TO-INFANT ----------
-  add-to-runtime-log "update-to-infant" "there-at-least-one-infant" true (assert-there-at-least-one-infant)
-  add-to-runtime-log "update-to-infant" "infants-timestamp-for-infancy" true (assert-infants-timestamp-for-infancy)
-  add-to-runtime-log "update-to-infant" "individuals-signal-when-they-turned-from-gestatee-to-infant" true (assert-individuals-signal-when-they-turned-from-gestatee-to-infant)
+  add-to-runtime-log  "update-to-infant"        "there-at-least-one-infant"                                 true      (assert-there-at-least-one-infant)
+  add-to-runtime-log  "update-to-infant"        "infants-timestamp-for-infancy"                             true      (assert-infants-timestamp-for-infancy)
+  add-to-runtime-log  "update-to-infant"        "individuals-signal-when-they-turned-from-gestatee-to-infant" true      (assert-individuals-signal-when-they-turned-from-gestatee-to-infant)
 
   ; ---------- CHECK-JUVENILITY ----------
-  add-to-runtime-log "check-juvenility" "call-count-within-decisions" true (assert-call-count-within-decisions "check-juvenility")
-  add-to-runtime-log "check-juvenility" "call-count-matches-actions" true (assert-call-count-matches-actions "check-juvenility")
-  add-to-runtime-log "check-juvenility" "individuals-juvenility-chance-between-zero-and-one" true (assert-individuals-juvenility-chance-between-zero-and-one)
-  add-to-runtime-log "check-juvenility" "adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees" true (assert-adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees)
-  add-to-runtime-log "check-juvenility" "juveniles-not-check-juvenility" true (assert-juveniles-not-check-juvenility)
-  add-to-runtime-log "check-juvenility" "adults-not-check-juvenility" true (assert-adults-not-check-juvenility)
+  add-to-runtime-log  "check-juvenility"        "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-juvenility")
+  add-to-runtime-log  "check-juvenility"        "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-juvenility")
+  add-to-runtime-log  "check-juvenility"        "individuals-juvenility-chance-between-zero-and-one"        true      (assert-individuals-juvenility-chance-between-zero-and-one)
+  add-to-runtime-log  "check-juvenility"        "adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees" true      (assert-adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees)
+  add-to-runtime-log  "check-juvenility"        "juveniles-not-check-juvenility"                            true      (assert-juveniles-not-check-juvenility)
+  add-to-runtime-log  "check-juvenility"        "adults-not-check-juvenility"                               true      (assert-adults-not-check-juvenility)
 
   ; ---------- CHECK-WEANING ----------
-  add-to-runtime-log "check-weaning" "call-count-within-decisions" true (assert-call-count-within-decisions "check-weaning")
-  add-to-runtime-log "check-weaning" "call-count-matches-actions" true (assert-call-count-matches-actions "check-weaning")
-  add-to-runtime-log "check-weaning" "there-at-least-one-lactating-female" true (assert-there-at-least-one-lactating-female)
-  add-to-runtime-log "check-weaning" "all-individuals-weaning-chance-between-zero-and-one" true (assert-all-individuals-weaning-chance-between-zero-and-one)
-  add-to-runtime-log "check-weaning" "there-no-gestatees-with-lactating-mother" true (assert-there-no-gestatees-with-lactating-mother)
-  add-to-runtime-log "check-weaning" "all-mothers-infants-lactating" true (assert-all-mothers-infants-lactating)
-  add-to-runtime-log "check-weaning" "there-no-gestatees-with-mothers-not-pregnant" true (assert-there-no-gestatees-with-mothers-not-pregnant)
-  add-to-runtime-log "check-weaning" "only-adult-females-lactating" true (assert-only-adult-females-lactating)
-  add-to-runtime-log "check-weaning" "lactating-individuals-higher-weaning-chance-than-non-lactating-agents" true (assert-lactating-individuals-higher-weaning-chance-than-non-lactating-agents)
-  add-to-runtime-log "check-weaning" "individuals-not-lactating-not-check-weaning" true (assert-individuals-not-lactating-not-check-weaning)
-  add-to-runtime-log "check-weaning" "infants-not-check-weaning" true (assert-infants-not-check-weaning)
-  add-to-runtime-log "check-weaning" "juveniles-not-check-weaning" true (assert-juveniles-not-check-weaning)
-  add-to-runtime-log "check-weaning" "adult-males-not-check-weaning" true (assert-adult-males-not-check-weaning)
+  add-to-runtime-log  "check-weaning"           "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-weaning")
+  add-to-runtime-log  "check-weaning"           "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-weaning")
+  add-to-runtime-log  "check-weaning"           "there-at-least-one-lactating-female"                       true      (assert-there-at-least-one-lactating-female)
+  add-to-runtime-log  "check-weaning"           "all-individuals-weaning-chance-between-zero-and-one"       true      (assert-all-individuals-weaning-chance-between-zero-and-one)
+  add-to-runtime-log  "check-weaning"           "there-no-gestatees-with-lactating-mother"                  true      (assert-there-no-gestatees-with-lactating-mother)
+  add-to-runtime-log  "check-weaning"           "all-mothers-infants-lactating"                             true      (assert-all-mothers-infants-lactating)
+  add-to-runtime-log  "check-weaning"           "there-no-gestatees-with-mothers-not-pregnant"              true      (assert-there-no-gestatees-with-mothers-not-pregnant)
+  add-to-runtime-log  "check-weaning"           "only-adult-females-lactating"                              true      (assert-only-adult-females-lactating)
+  add-to-runtime-log  "check-weaning"           "lactating-individuals-higher-weaning-chance-than-non-lactating-agents" true      (assert-lactating-individuals-higher-weaning-chance-than-non-lactating-agents)
+  add-to-runtime-log  "check-weaning"           "individuals-not-lactating-not-check-weaning"               true      (assert-individuals-not-lactating-not-check-weaning)
+  add-to-runtime-log  "check-weaning"           "infants-not-check-weaning"                                 true      (assert-infants-not-check-weaning)
+  add-to-runtime-log  "check-weaning"           "juveniles-not-check-weaning"                               true      (assert-juveniles-not-check-weaning)
+  add-to-runtime-log  "check-weaning"           "adult-males-not-check-weaning"                             true      (assert-adult-males-not-check-weaning)
 
   ; ---------- WEAN-OFFSPRING ----------
-  add-to-runtime-log "wean-offspring" "calls-to-wean-offspring-equal-to-call-to-update-to-juvenile" true (assert-calls-to-wean-offspring-equal-to-call-to-update-to-juvenile)
+  add-to-runtime-log  "wean-offspring"          "calls-to-wean-offspring-equal-to-call-to-update-to-juvenile" true      (assert-calls-to-wean-offspring-equal-to-call-to-update-to-juvenile)
 
   ; ---------- UPDATE-TO-JUVENILE ----------
-  add-to-runtime-log "update-to-juvenile" "there-at-least-one-juvenile" true (assert-there-at-least-one-juvenile)
-  add-to-runtime-log "update-to-juvenile" "juveniles-timestamp-for-juvenility" true (assert-juveniles-timestamp-for-juvenility)
-  add-to-runtime-log "update-to-juvenile" "individuals-signal-when-they-turned-from-infant-to-juvenile" true (assert-individuals-signal-when-they-turned-from-infant-to-juvenile)
+  add-to-runtime-log  "update-to-juvenile"      "there-at-least-one-juvenile"                               true      (assert-there-at-least-one-juvenile)
+  add-to-runtime-log  "update-to-juvenile"      "juveniles-timestamp-for-juvenility"                        true      (assert-juveniles-timestamp-for-juvenility)
+  add-to-runtime-log  "update-to-juvenile"      "individuals-signal-when-they-turned-from-infant-to-juvenile" true      (assert-individuals-signal-when-they-turned-from-infant-to-juvenile)
 
   ; ---------- CHECK-ADULTHODD ----------
-  add-to-runtime-log "check-adulthood" "call-count-within-decisions" true (assert-call-count-within-decisions "check-adulthood")
-  add-to-runtime-log "check-adulthood" "call-count-matches-actions" true (assert-call-count-matches-actions "check-adulthood")
-  add-to-runtime-log "check-adulthood" "all-individuals-adulthood-chance-between-zero-and-one" true (assert-all-individuals-adulthood-chance-between-zero-and-one)
-  add-to-runtime-log "check-adulthood" "adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees" true (assert-adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees)
-  add-to-runtime-log "check-adulthood" "all-individuals-older-than-juvenile-not-check-adulthood" true (assert-all-individuals-older-than-juvenile-not-check-adulthood)
+  add-to-runtime-log  "check-adulthood"         "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-adulthood")
+  add-to-runtime-log  "check-adulthood"         "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-adulthood")
+  add-to-runtime-log  "check-adulthood"         "all-individuals-adulthood-chance-between-zero-and-one"     true      (assert-all-individuals-adulthood-chance-between-zero-and-one)
+  add-to-runtime-log  "check-adulthood"         "adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees" true      (assert-adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees)
+  add-to-runtime-log  "check-adulthood"         "all-individuals-older-than-juvenile-not-check-adulthood"   true      (assert-all-individuals-older-than-juvenile-not-check-adulthood)
 
   ; ---------- UPDATE-TO-ADULT ----------
-  add-to-runtime-log "update-to-adult" "there-at-least-one-adult" true (assert-there-at-least-one-adult)
-  add-to-runtime-log "update-to-adult" "all-adult-females-one-fertility-options" true (assert-all-adult-females-one-fertility-options)
-  add-to-runtime-log "update-to-adult" "there-no-individuals-fertility-status-not-adult-females" true (assert-there-no-individuals-fertility-status-not-adult-females)
-  add-to-runtime-log "update-to-adult" "only-adult-females-can-cycling" true (assert-only-adult-females-can-cycling)
-  add-to-runtime-log "update-to-adult" "cycling-females-not-any-infants" true (assert-cycling-females-not-any-infants)
-  add-to-runtime-log "update-to-adult" "cycling-females-not-any-gestatees" true (assert-cycling-females-not-any-gestatees)
-  add-to-runtime-log "update-to-adult" "adults-timestamp-for-adulthood" true (assert-adults-timestamp-for-adulthood)
-  add-to-runtime-log "update-to-adult" "individuals-signal-when-they-turned-from-juvenile-to-adult" true (assert-individuals-signal-when-they-turned-from-juvenile-to-adult)
-  add-to-runtime-log "update-to-adult" "only-adults-non-zero-values-for-adult-tracking-variables" true (assert-only-adults-non-zero-values-for-adult-tracking-variables)
+  add-to-runtime-log  "update-to-adult"         "there-at-least-one-adult"                                  true      (assert-there-at-least-one-adult)
+  add-to-runtime-log  "update-to-adult"         "all-adult-females-one-fertility-options"                   true      (assert-all-adult-females-one-fertility-options)
+  add-to-runtime-log  "update-to-adult"         "there-no-individuals-fertility-status-not-adult-females"   true      (assert-there-no-individuals-fertility-status-not-adult-females)
+  add-to-runtime-log  "update-to-adult"         "only-adult-females-can-cycling"                            true      (assert-only-adult-females-can-cycling)
+  add-to-runtime-log  "update-to-adult"         "cycling-females-not-any-infants"                           true      (assert-cycling-females-not-any-infants)
+  add-to-runtime-log  "update-to-adult"         "cycling-females-not-any-gestatees"                         true      (assert-cycling-females-not-any-gestatees)
+  add-to-runtime-log  "update-to-adult"         "adults-timestamp-for-adulthood"                            true      (assert-adults-timestamp-for-adulthood)
+  add-to-runtime-log  "update-to-adult"         "individuals-signal-when-they-turned-from-juvenile-to-adult" true      (assert-individuals-signal-when-they-turned-from-juvenile-to-adult)
+  add-to-runtime-log  "update-to-adult"         "only-adults-non-zero-values-for-adult-tracking-variables"  true      (assert-only-adults-non-zero-values-for-adult-tracking-variables)
 end
 
 to run-runtime-verification-resource-sharing
   set code-location "run-runtime-verification-resource-sharing"
 
+  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
   ; ---------- SUPPLY-TO ----------
-  add-to-runtime-log "supply-to" "call-count-within-decisions" true (assert-call-count-within-decisions "supply-to")
-  add-to-runtime-log "supply-to" "call-count-matches-actions" true (assert-call-count-matches-actions "supply-to")
-  add-to-runtime-log "supply-to" "individuals-not-pregnant-or-lactating-not-supply-to-other-agents" true (assert-individuals-not-pregnant-or-lactating-not-supply-to-other-agents)
-  add-to-runtime-log "supply-to" "infants-not-supply-to" true (assert-infants-not-supply-to)
-  add-to-runtime-log "supply-to" "juveniles-not-supply-to" true (assert-juveniles-not-supply-to)
-  add-to-runtime-log "supply-to" "adult-males-not-supply-to" true (assert-adult-males-not-supply-to)
+  add-to-runtime-log  "supply-to"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "supply-to")
+  add-to-runtime-log  "supply-to"               "call-count-matches-actions"                                true      (assert-call-count-matches-actions "supply-to")
+  add-to-runtime-log  "supply-to"               "individuals-not-pregnant-or-lactating-not-supply-to-other-agents" true      (assert-individuals-not-pregnant-or-lactating-not-supply-to-other-agents)
+  add-to-runtime-log  "supply-to"               "infants-not-supply-to"                                     true      (assert-infants-not-supply-to)
+  add-to-runtime-log  "supply-to"               "juveniles-not-supply-to"                                   true      (assert-juveniles-not-supply-to)
+  add-to-runtime-log  "supply-to"               "adult-males-not-supply-to"                                 true      (assert-adult-males-not-supply-to)
 
   ; ---------- DEMAND-FROM ----------
-  add-to-runtime-log "demand-from" "call-count-within-decisions" true (assert-call-count-within-decisions "demand-from")
-  add-to-runtime-log "demand-from" "call-count-matches-actions" true (assert-call-count-matches-actions "demand-from")
-  add-to-runtime-log "demand-from" "individuals-not-gestatee-or-infant-not-demand-from-other-individuals" true (assert-individuals-not-gestatee-or-infant-not-demand-from-other-individuals)
-  add-to-runtime-log "demand-from" "juveniles-not-demand-from" true (assert-juveniles-not-demand-from)
-  add-to-runtime-log "demand-from" "adults-not-demand-from" true (assert-adults-not-demand-from)
+  add-to-runtime-log  "demand-from"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "demand-from")
+  add-to-runtime-log  "demand-from"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "demand-from")
+  add-to-runtime-log  "demand-from"             "individuals-not-gestatee-or-infant-not-demand-from-other-individuals" true      (assert-individuals-not-gestatee-or-infant-not-demand-from-other-individuals)
+  add-to-runtime-log  "demand-from"             "juveniles-not-demand-from"                                 true      (assert-juveniles-not-demand-from)
+  add-to-runtime-log  "demand-from"             "adults-not-demand-from"                                    true      (assert-adults-not-demand-from)
 
   ; ---------- EAT ----------
-  add-to-runtime-log "eat" "call-count-within-decisions" true (assert-call-count-within-decisions "eat")
-  add-to-runtime-log "eat" "call-count-matches-actions" true (assert-call-count-matches-actions "eat")
-  add-to-runtime-log "eat" "all-individuals-positive-non-zero-energy-supply" true (assert-all-individuals-positive-non-zero-energy-supply)
-  add-to-runtime-log "eat" "all-individuals-younger-than-juvenile-not-eat" true (assert-all-individuals-younger-than-juvenile-not-eat)
-  add-to-runtime-log "eat" "individuals-gain-more-from-foraging-as-they-get-older" true (assert-individuals-gain-more-from-foraging-as-they-get-older)
+  add-to-runtime-log  "eat"                     "call-count-within-decisions"                               true      (assert-call-count-within-decisions "eat")
+  add-to-runtime-log  "eat"                     "call-count-matches-actions"                                true      (assert-call-count-matches-actions "eat")
+  add-to-runtime-log  "eat"                     "all-individuals-positive-non-zero-energy-supply"           true      (assert-all-individuals-positive-non-zero-energy-supply)
+  add-to-runtime-log  "eat"                     "all-individuals-younger-than-juvenile-not-eat"             true      (assert-all-individuals-younger-than-juvenile-not-eat)
+  add-to-runtime-log  "eat"                     "individuals-gain-more-from-foraging-as-they-get-older"     true      (assert-individuals-gain-more-from-foraging-as-they-get-older)
 
   ; ---------- RECEIVE-FROM ----------
-  add-to-runtime-log "receive-from" "call-count-matches-actions" true (assert-call-count-matches-actions "receive-from")
+  add-to-runtime-log  "receive-from"            "call-count-matches-actions"                                true      (assert-call-count-matches-actions "receive-from")
 end
 
 to run-runtime-verification-social-behavior
   set code-location "run-runtime-verification-social-behavior"
 
+  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
   ; ---------- JOIN ----------
-  add-to-runtime-log "join" "call-count-within-decisions" true (assert-call-count-within-decisions "join")
-  add-to-runtime-log "join" "call-count-matches-actions" true (assert-call-count-matches-actions "join")
+  add-to-runtime-log  "join"                    "call-count-within-decisions"                               true      (assert-call-count-within-decisions "join")
+  add-to-runtime-log  "join"                    "call-count-matches-actions"                                true      (assert-call-count-matches-actions "join")
 
   ; ---------- LEAVE ----------
-  add-to-runtime-log "leave" "call-count-within-decisions" true (assert-call-count-within-decisions "leave")
-  add-to-runtime-log "leave" "call-count-matches-actions" true (assert-call-count-matches-actions "leave")
+  add-to-runtime-log  "leave"                   "call-count-within-decisions"                               true      (assert-call-count-within-decisions "leave")
+  add-to-runtime-log  "leave"                   "call-count-matches-actions"                                true      (assert-call-count-matches-actions "leave")
 
   ; ---------- RECRUIT ----------
-  add-to-runtime-log "recruit" "call-count-within-decisions" true (assert-call-count-within-decisions "recruit")
-  add-to-runtime-log "recruit" "call-count-matches-actions" true (assert-call-count-matches-actions "recruit")
+  add-to-runtime-log  "recruit"                 "call-count-within-decisions"                               true      (assert-call-count-within-decisions "recruit")
+  add-to-runtime-log  "recruit"                 "call-count-matches-actions"                                true      (assert-call-count-matches-actions "recruit")
 
   ; ---------- EXPEL ----------
-  add-to-runtime-log "expel" "call-count-within-decisions" true (assert-call-count-within-decisions "expel")
-  add-to-runtime-log "expel" "call-count-matches-actions" true (assert-call-count-matches-actions "expel")
+  add-to-runtime-log  "expel"                   "call-count-within-decisions"                               true      (assert-call-count-within-decisions "expel")
+  add-to-runtime-log  "expel"                   "call-count-matches-actions"                                true      (assert-call-count-matches-actions "expel")
 
   ; ---------- JOIN-GROUP ----------
-  add-to-runtime-log "join-group" "calls-to-join-group-less-than-or-equal-to-number-actions" true (assert-calls-to-join-group-less-than-or-equal-to-number-actions)
-  add-to-runtime-log "join-group" "gestatees-not-join-groups" true (assert-gestatees-not-join-groups)
+  add-to-runtime-log  "join-group"              "calls-to-join-group-less-than-or-equal-to-number-actions"  true      (assert-calls-to-join-group-less-than-or-equal-to-number-actions)
+  add-to-runtime-log  "join-group"              "gestatees-not-join-groups"                                 true      (assert-gestatees-not-join-groups)
 
   ; ---------- LEAVE-GROUP ----------
-  add-to-runtime-log "leave-group" "calls-to-leave-group-less-than-or-equal-to-number-actions" true (assert-calls-to-leave-group-less-than-or-equal-to-number-actions)
-  add-to-runtime-log "leave-group" "gestatees-not-leave-groups" true (assert-gestatees-not-leave-groups)
+  add-to-runtime-log  "leave-group"             "calls-to-leave-group-less-than-or-equal-to-number-actions" true      (assert-calls-to-leave-group-less-than-or-equal-to-number-actions)
+  add-to-runtime-log  "leave-group"             "gestatees-not-leave-groups"                                true      (assert-gestatees-not-leave-groups)
 
   ; ---------- PICK-UP ----------
-  add-to-runtime-log "pick-up" "call-count-within-decisions" true (assert-call-count-within-decisions "pick-up")
-  add-to-runtime-log "pick-up" "call-count-matches-actions" true (assert-call-count-matches-actions "pick-up")
-  add-to-runtime-log "pick-up" "gestatees-not-pick-up" true (assert-gestatees-not-pick-up)
+  add-to-runtime-log  "pick-up"                 "call-count-within-decisions"                               true      (assert-call-count-within-decisions "pick-up")
+  add-to-runtime-log  "pick-up"                 "call-count-matches-actions"                                true      (assert-call-count-matches-actions "pick-up")
+  add-to-runtime-log  "pick-up"                 "gestatees-not-pick-up"                                     true      (assert-gestatees-not-pick-up)
 
   ; ---------- PUT-DOWN ----------
-  add-to-runtime-log "put-down" "call-count-within-decisions" true (assert-call-count-within-decisions "put-down")
-  add-to-runtime-log "put-down" "call-count-matches-actions" true (assert-call-count-matches-actions "put-down")
-  add-to-runtime-log "put-down" "gestatees-not-put-down" true (assert-gestatees-not-put-down)
+  add-to-runtime-log  "put-down"                "call-count-within-decisions"                               true      (assert-call-count-within-decisions "put-down")
+  add-to-runtime-log  "put-down"                "call-count-matches-actions"                                true      (assert-call-count-matches-actions "put-down")
+  add-to-runtime-log  "put-down"                "gestatees-not-put-down"                                    true      (assert-gestatees-not-put-down)
 
   ; ---------- CLING-TO ----------
-  add-to-runtime-log "cling-to" "call-count-within-decisions" true (assert-call-count-within-decisions "cling-to")
-  add-to-runtime-log "cling-to" "call-count-matches-actions" true (assert-call-count-matches-actions "cling-to")
-  add-to-runtime-log "cling-to" "gestatees-not-cling-to" true (assert-gestatees-not-cling-to)
+  add-to-runtime-log  "cling-to"                "call-count-within-decisions"                               true      (assert-call-count-within-decisions "cling-to")
+  add-to-runtime-log  "cling-to"                "call-count-matches-actions"                                true      (assert-call-count-matches-actions "cling-to")
+  add-to-runtime-log  "cling-to"                "gestatees-not-cling-to"                                    true      (assert-gestatees-not-cling-to)
 
   ; ---------- SQUIRM-FROM ----------
-  add-to-runtime-log "squirm-from" "call-count-within-decisions" true (assert-call-count-within-decisions "squirm-from")
-  add-to-runtime-log "squirm-from" "call-count-matches-actions" true (assert-call-count-matches-actions "squirm-from")
-  add-to-runtime-log "squirm-from" "gestatees-not-squirm-from" true (assert-gestatees-not-squirm-from)
+  add-to-runtime-log  "squirm-from"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "squirm-from")
+  add-to-runtime-log  "squirm-from"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "squirm-from")
+  add-to-runtime-log  "squirm-from"             "gestatees-not-squirm-from"                                 true      (assert-gestatees-not-squirm-from)
 
   ; ---------- CARRY ----------
-  add-to-runtime-log "carry" "call-count-matches-actions" true (assert-call-count-matches-actions "carry")
-  add-to-runtime-log "carry" "pregnant-females-always-carry-gestatees" true (assert-pregnant-females-always-carry-gestatees)
-  add-to-runtime-log "carry" "lactating-females-always-carry-infants" true (assert-lactating-females-always-carry-infants)
-  add-to-runtime-log "carry" "all-infants-carried-by-someone" true (assert-all-infants-carried-by-someone)
-  add-to-runtime-log "carry" "individuals-not-carrying-nobody-items" true (assert-individuals-not-carrying-nobody-items)
-  add-to-runtime-log "carry" "not-any-individuals-in-multiple-carried-items-inventories" true (assert-not-any-individuals-in-multiple-carried-items-inventories)
+  add-to-runtime-log  "carry"                   "call-count-matches-actions"                                true      (assert-call-count-matches-actions "carry")
+  add-to-runtime-log  "carry"                   "pregnant-females-always-carry-gestatees"                   true      (assert-pregnant-females-always-carry-gestatees)
+  add-to-runtime-log  "carry"                   "lactating-females-always-carry-infants"                    true      (assert-lactating-females-always-carry-infants)
+  add-to-runtime-log  "carry"                   "all-infants-carried-by-someone"                            true      (assert-all-infants-carried-by-someone)
+  add-to-runtime-log  "carry"                   "individuals-not-carrying-nobody-items"                     true      (assert-individuals-not-carrying-nobody-items)
+  add-to-runtime-log  "carry"                   "not-any-individuals-in-multiple-carried-items-inventories" true      (assert-not-any-individuals-in-multiple-carried-items-inventories)
 
   ; ---------- DROP ----------
-  add-to-runtime-log "drop" "adults-not-still-being-carried" true (assert-adults-not-still-being-carried)
+  add-to-runtime-log  "drop"                    "adults-not-still-being-carried"                            true      (assert-adults-not-still-being-carried)
 
   ; ---------- ATTACK ----------
-  add-to-runtime-log "attack" "call-count-within-decisions" true (assert-call-count-within-decisions "attack")
-  add-to-runtime-log "attack" "call-count-matches-actions" true (assert-call-count-matches-actions "attack")
-  add-to-runtime-log "attack" "gestatees-not-attack" true (assert-gestatees-not-attack)
+  add-to-runtime-log  "attack"                  "call-count-within-decisions"                               true      (assert-call-count-within-decisions "attack")
+  add-to-runtime-log  "attack"                  "call-count-matches-actions"                                true      (assert-call-count-matches-actions "attack")
+  add-to-runtime-log  "attack"                  "gestatees-not-attack"                                      true      (assert-gestatees-not-attack)
 
   ; ---------- HARM ----------
-  add-to-runtime-log "harm" "calls-to-attack-greater-than-or-equal-to-calls-to-harm" true (assert-calls-to-attack-greater-than-or-equal-to-calls-to-harm)
-  add-to-runtime-log "harm" "number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm" true (assert-number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm)
+  add-to-runtime-log  "harm"                    "calls-to-attack-greater-than-or-equal-to-calls-to-harm"    true      (assert-calls-to-attack-greater-than-or-equal-to-calls-to-harm)
+  add-to-runtime-log  "harm"                    "number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm" true      (assert-number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm)
 
   ; ---------- HELP ----------
-  add-to-runtime-log "help" "call-count-within-decisions" true (assert-call-count-within-decisions "help")
-  add-to-runtime-log "help" "call-count-matches-actions" true (assert-call-count-matches-actions "help")
-  add-to-runtime-log "help" "gestatees-not-help" true (assert-gestatees-not-help)
+  add-to-runtime-log  "help"                    "call-count-within-decisions"                               true      (assert-call-count-within-decisions "help")
+  add-to-runtime-log  "help"                    "call-count-matches-actions"                                true      (assert-call-count-matches-actions "help")
+  add-to-runtime-log  "help"                    "gestatees-not-help"                                        true      (assert-gestatees-not-help)
 
   ; ---------- AID ----------
-  add-to-runtime-log "aid" "calls-to-help-greater-than-or-equal-to-calls-to-aid" true (assert-calls-to-help-greater-than-or-equal-to-calls-to-aid)
-  add-to-runtime-log "aid" "number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid" true (assert-number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid)
+  add-to-runtime-log  "aid"                     "calls-to-help-greater-than-or-equal-to-calls-to-aid"       true      (assert-calls-to-help-greater-than-or-equal-to-calls-to-aid)
+  add-to-runtime-log  "aid"                     "number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid" true      (assert-number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid)
 
   ; ---------- MATE-WITH ----------
-  add-to-runtime-log "mate-with" "call-count-within-decisions" true (assert-call-count-within-decisions "mate-with")
-  add-to-runtime-log "mate-with" "call-count-matches-actions" true (assert-call-count-matches-actions "mate-with")
-  add-to-runtime-log "mate-with" "calls-to-mate-with-non-zero-if-individual-born-timestep" true (assert-calls-to-mate-with-non-zero-if-individual-born-timestep)
+  add-to-runtime-log  "mate-with"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "mate-with")
+  add-to-runtime-log  "mate-with"               "call-count-matches-actions"                                true      (assert-call-count-matches-actions "mate-with")
+  add-to-runtime-log  "mate-with"               "calls-to-mate-with-non-zero-if-individual-born-timestep"   true      (assert-calls-to-mate-with-non-zero-if-individual-born-timestep)
 end
 
 to run-runtime-verification-reproduction
   set code-location "run-runtime-verification-reproduction"
 
+  ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
   ; ---------- CONCEIVE-WITH ----------
-  add-to-runtime-log "conceive-with" "calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with" true (assert-calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with)
-  add-to-runtime-log "conceive-with" "no-gestatees-infants-or-juveniles-offspring" true (assert-no-gestatees-infants-or-juveniles-offspring)
-  add-to-runtime-log "conceive-with" "there-nonzero-number-individuals" true (assert-there-nonzero-number-individuals)
-  add-to-runtime-log "conceive-with" "there-at-least-one-gestatee" true (assert-there-at-least-one-gestatee)
-  add-to-runtime-log "conceive-with" "all-pregnant-females-gestatee-offspring" true (assert-all-pregnant-females-gestatee-offspring)
-  add-to-runtime-log "conceive-with" "all-living-mothers-gestatees-pregnant" true (assert-all-living-mothers-gestatees-pregnant)
-  add-to-runtime-log "conceive-with" "only-adult-females-can-pregnant" true (assert-only-adult-females-can-pregnant)
-  add-to-runtime-log "conceive-with" "the-only-males-can-conceive-with-adults" true (assert-the-only-males-can-conceive-with-adults)
-  add-to-runtime-log "conceive-with" "gestatees-not-conceive-with" true (assert-gestatees-not-conceive-with)
-  add-to-runtime-log "conceive-with" "infants-not-conceive-with" true (assert-infants-not-conceive-with)
-  add-to-runtime-log "conceive-with" "juveniles-not-conceive-with" true (assert-juveniles-not-conceive-with)
+  add-to-runtime-log  "conceive-with"           "calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with" true      (assert-calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with)
+  add-to-runtime-log  "conceive-with"           "no-gestatees-infants-or-juveniles-offspring"               true      (assert-no-gestatees-infants-or-juveniles-offspring)
+  add-to-runtime-log  "conceive-with"           "there-nonzero-number-individuals"                          true      (assert-there-nonzero-number-individuals)
+  add-to-runtime-log  "conceive-with"           "there-at-least-one-gestatee"                               true      (assert-there-at-least-one-gestatee)
+  add-to-runtime-log  "conceive-with"           "all-pregnant-females-gestatee-offspring"                   true      (assert-all-pregnant-females-gestatee-offspring)
+  add-to-runtime-log  "conceive-with"           "all-living-mothers-gestatees-pregnant"                     true      (assert-all-living-mothers-gestatees-pregnant)
+  add-to-runtime-log  "conceive-with"           "only-adult-females-can-pregnant"                           true      (assert-only-adult-females-can-pregnant)
+  add-to-runtime-log  "conceive-with"           "the-only-males-can-conceive-with-adults"                   true      (assert-the-only-males-can-conceive-with-adults)
+  add-to-runtime-log  "conceive-with"           "gestatees-not-conceive-with"                               true      (assert-gestatees-not-conceive-with)
+  add-to-runtime-log  "conceive-with"           "infants-not-conceive-with"                                 true      (assert-infants-not-conceive-with)
+  add-to-runtime-log  "conceive-with"           "juveniles-not-conceive-with"                               true      (assert-juveniles-not-conceive-with)
 
   ; ---------- INITIALIZE-FROM-PARENTS ----------
-  add-to-runtime-log "initialize-from-parents" "calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions" true (assert-calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions)
-  add-to-runtime-log "initialize-from-parents" "all-individuals-identity-number" true (assert-all-individuals-identity-number)
-  add-to-runtime-log "initialize-from-parents" "all-gestatees-hidden" true (assert-all-gestatees-hidden)
-  add-to-runtime-log "initialize-from-parents" "new-gestatees-not-dead" true (assert-new-gestatees-not-dead)
-  add-to-runtime-log "initialize-from-parents" "all-individuals-either-male-or-female" true (assert-all-individuals-either-male-or-female)
-  add-to-runtime-log "initialize-from-parents" "individuals-non-negative-generation-number" true (assert-individuals-non-negative-generation-number)
-  add-to-runtime-log "initialize-from-parents" "individuals-generation-number-one-more-than-mother" true (assert-individuals-generation-number-one-more-than-mother)
-  add-to-runtime-log "initialize-from-parents" "all-gestatees-mother-initiated-birth-set-to-true" true (assert-all-gestatees-mother-initiated-birth-set-to-true)
-  add-to-runtime-log "initialize-from-parents" "all-infants-mother-initiated-weaning-set-to-true" true (assert-all-infants-mother-initiated-weaning-set-to-true)
-  add-to-runtime-log "initialize-from-parents" "all-individuals-natal-group-size-two-or-greater" true (assert-all-individuals-natal-group-size-two-or-greater)
-  add-to-runtime-log "initialize-from-parents" "gestatees-not-adult-tracking-values-yet" true (assert-gestatees-not-adult-tracking-values-yet)
-  add-to-runtime-log "initialize-from-parents" "every-individuals-group-identity" true (assert-every-individuals-group-identity)
+  add-to-runtime-log  "initialize-from-parents" "calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions" true      (assert-calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions)
+  add-to-runtime-log  "initialize-from-parents" "all-individuals-identity-number"                           true      (assert-all-individuals-identity-number)
+  add-to-runtime-log  "initialize-from-parents" "all-gestatees-hidden"                                      true      (assert-all-gestatees-hidden)
+  add-to-runtime-log  "initialize-from-parents" "new-gestatees-not-dead"                                    true      (assert-new-gestatees-not-dead)
+  add-to-runtime-log  "initialize-from-parents" "all-individuals-either-male-or-female"                     true      (assert-all-individuals-either-male-or-female)
+  add-to-runtime-log  "initialize-from-parents" "individuals-non-negative-generation-number"                true      (assert-individuals-non-negative-generation-number)
+  add-to-runtime-log  "initialize-from-parents" "individuals-generation-number-one-more-than-mother"        true      (assert-individuals-generation-number-one-more-than-mother)
+  add-to-runtime-log  "initialize-from-parents" "all-gestatees-mother-initiated-birth-set-to-true"          true      (assert-all-gestatees-mother-initiated-birth-set-to-true)
+  add-to-runtime-log  "initialize-from-parents" "all-infants-mother-initiated-weaning-set-to-true"          true      (assert-all-infants-mother-initiated-weaning-set-to-true)
+  add-to-runtime-log  "initialize-from-parents" "all-individuals-natal-group-size-two-or-greater"           true      (assert-all-individuals-natal-group-size-two-or-greater)
+  add-to-runtime-log  "initialize-from-parents" "gestatees-not-adult-tracking-values-yet"                   true      (assert-gestatees-not-adult-tracking-values-yet)
+  add-to-runtime-log  "initialize-from-parents" "every-individuals-group-identity"                          true      (assert-every-individuals-group-identity)
 
   ; ---------- SETUP-CHROMOSOMES-FROM ----------
-  add-to-runtime-log "setup-chromosomes-from" "calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions" true (assert-calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions)
-  add-to-runtime-log "setup-chromosomes-from" "individuals-roughly-half-related-to-mother" true (assert-individuals-roughly-half-related-to-mother)
+  add-to-runtime-log  "setup-chromosomes-from"  "calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions" true      (assert-calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions)
+  add-to-runtime-log  "setup-chromosomes-from"  "individuals-roughly-half-related-to-mother"                true      (assert-individuals-roughly-half-related-to-mother)
 
   ; ---------- MUTATE-CHROMOSOMES ----------
-  add-to-runtime-log "mutate-chromosome" "calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome" true (assert-calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome)
+  add-to-runtime-log  "mutate-chromosome"       "calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome" true      (assert-calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome)
 end
 
 ;====================================================================================================================================================
@@ -776,11 +878,13 @@ end
 to-report assert-call-count-within-decisions [ subroutine-name ]
   ; True when a subroutine was not called more times than it was decided on. (Not every decision
   ; results in a completed action, so calls can be less than or equal to decisions, but never more.)
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls subroutine-name <= decision-count-for subroutine-name
 end
 
 to-report assert-call-count-matches-actions [ subroutine-name ]
   ; True when a subroutine was called exactly once per completed action of that type.
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls subroutine-name = action-count-for subroutine-name
 end
 
@@ -831,7 +935,10 @@ to-report assert-population-exists-after-setup
 end
 
 to-report assert-all-individuals-within-world-boundaries
-  report not any? anima1s with [ xcor < min-pxcor or xcor > max-pxcor or ycor < min-pycor or ycor > max-pycor ]
+  ; patch-here reports nobody only when a turtle is genuinely outside the world. Comparing xcor
+  ; against max-pxcor directly is WRONG: patches span +/-0.5 around their integer coordinates, so
+  ; a turtle at xcor = max-pxcor + 0.3 sits legitimately inside the world's right-hand column.
+  report not any? anima1s with [ patch-here = nobody ]
 end
 
 to-report assert-all-labels-are-valid
@@ -870,6 +977,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-plants-only-updated-once-timestep
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "plants-update" = 1
 end
 
@@ -882,6 +990,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-deteriorate-same-as-non-decayed-individuals
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "deteriorate" = ( count anima1s with [ not fully.decayed ] + count anima1s with [ ticks.at.death = ticks ] )
 end
 
@@ -910,6 +1019,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-actions-same-as-number-living-individuals
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "do-actions" = count anima1z
 end
 
@@ -936,6 +1046,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-individual-calls-to-consider-environment-same-number-as-living-individuals
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "consider-environment" = count anima1z
 end
 
@@ -1183,6 +1294,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-move-toward-less-than-or-equal-to-number-decisions
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "move-toward" <= ( decision-count-for "move-toward" + decision-count-for "move-away-from" )
 end
 
@@ -1308,6 +1420,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-give-birth-equal-to-calls-to-update-to-infant
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "give-birth" = profiler:calls "update-to-infant"
 end
 
@@ -1409,6 +1522,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-wean-offspring-equal-to-call-to-update-to-juvenile
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "wean-offspring" = profiler:calls "update-to-juvenile"
 end
 
@@ -1558,6 +1672,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-join-group-less-than-or-equal-to-number-actions
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "join-group" <= action-count-for "join-group"
 end
 
@@ -1570,6 +1685,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-leave-group-less-than-or-equal-to-number-actions
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "leave-group" <= action-count-for "leave-group"
 end
 
@@ -1657,6 +1773,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-attack-greater-than-or-equal-to-calls-to-harm
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "attack" >= profiler:calls "harm"
 end
 
@@ -1677,6 +1794,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-help-greater-than-or-equal-to-calls-to-aid
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "help" >= profiler:calls "aid"
 end
 
@@ -1689,6 +1807,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-mate-with-non-zero-if-individual-born-timestep
+  if not profiler-window-is-valid? [ report "skipped" ]
   report ifelse-value ( any? anima1z with [ life.history = "gestatee" and age.in.ticks = 0 ] ) [ profiler:calls "mate-with" > 0 ] [ true ]
 end
 
@@ -1699,6 +1818,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "conceive-with" <= profiler:calls "mate-with"
 end
 
@@ -1747,6 +1867,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "initialize-from-parents" <= action-count-for "conceive-with"
 end
 
@@ -1805,6 +1926,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions
+  if not profiler-window-is-valid? [ report "skipped" ]
   report ifelse-value ( not member? "no-evolution" model-structure  ) [ profiler:calls "setup-chromosomes-from" <= action-count-for "conceive-with" ] [ true ]
 end
 
@@ -1818,6 +1940,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome
+  if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls "mutate-chromosome" = 2 * profiler:calls "setup-chromosomes-from"
 end
 
