@@ -585,7 +585,7 @@ to run-runtime-verification-traits
 
   ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
   ; ---------- SUVIVAL-CHANCE ----------
-  add-to-runtime-log  "survival-chance"         "call-count-within-decisions"                               true      (assert-call-count-within-decisions "survival-chance")
+  add-to-runtime-log  "survival-chance"         "call-count-within-decisions-plus-calls-from-aid-and-harm"  true      (assert-survival-chance-calls-within-decisions-plus-calls-from-aid-and-harm)
   add-to-runtime-log  "survival-chance"         "call-count-matches-actions"                                true      (assert-call-count-matches-actions "survival-chance")
   add-to-runtime-log  "survival-chance"         "all-individuals-survival-chance-between-zero-and-one"      true      (assert-all-individuals-survival-chance-between-zero-and-one)
   add-to-runtime-log  "survival-chance"         "there-not-any-individuals-low-survival-chance-and-alive"   true      (assert-there-not-any-individuals-low-survival-chance-and-alive)
@@ -767,7 +767,7 @@ to run-runtime-verification-resource-sharing
   ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
   ; ---------- SUPPLY-TO ----------
   add-to-runtime-log  "supply-to"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "supply-to")
-  add-to-runtime-log  "supply-to"               "call-count-matches-actions"                                true      (assert-call-count-matches-actions "supply-to")
+  add-to-runtime-log  "supply-to"               "call-count-within-actions"                                 true      (assert-call-count-within-actions "supply-to")
   add-to-runtime-log  "supply-to"               "individuals-not-pregnant-or-lactating-not-supply-to-other-agents" true      (assert-individuals-not-pregnant-or-lactating-not-supply-to-other-agents)
   add-to-runtime-log  "supply-to"               "infants-not-supply-to"                                     true      (assert-infants-not-supply-to)
   add-to-runtime-log  "supply-to"               "juveniles-not-supply-to"                                   true      (assert-juveniles-not-supply-to)
@@ -775,7 +775,7 @@ to run-runtime-verification-resource-sharing
 
   ; ---------- DEMAND-FROM ----------
   add-to-runtime-log  "demand-from"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "demand-from")
-  add-to-runtime-log  "demand-from"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "demand-from")
+  add-to-runtime-log  "demand-from"             "call-count-within-actions"                                 true      (assert-call-count-within-actions "demand-from")
   add-to-runtime-log  "demand-from"             "individuals-not-gestatee-or-infant-not-demand-from-other-individuals" true      (assert-individuals-not-gestatee-or-infant-not-demand-from-other-individuals)
   add-to-runtime-log  "demand-from"             "juveniles-not-demand-from"                                 true      (assert-juveniles-not-demand-from)
   add-to-runtime-log  "demand-from"             "adults-not-demand-from"                                    true      (assert-adults-not-demand-from)
@@ -796,19 +796,19 @@ to run-runtime-verification-social-behavior
   ; ------------------- SUBROUTINE -------------- ASSERTION ------------------------------------------------- EXPECTED  MEASURED -------------------
   ; ---------- JOIN ----------
   add-to-runtime-log  "join"                    "call-count-within-decisions"                               true      (assert-call-count-within-decisions "join")
-  add-to-runtime-log  "join"                    "call-count-matches-actions"                                true      (assert-call-count-matches-actions "join")
+  add-to-runtime-log  "join"                    "call-count-within-actions"                                 true      (assert-call-count-within-actions "join")
 
   ; ---------- LEAVE ----------
-  add-to-runtime-log  "leave"                   "call-count-within-decisions"                               true      (assert-call-count-within-decisions "leave")
-  add-to-runtime-log  "leave"                   "call-count-matches-actions"                                true      (assert-call-count-matches-actions "leave")
+  add-to-runtime-log  "leave"                   "call-count-within-decisions-plus-calls-from-join-group"    true      (assert-leave-calls-within-decisions-plus-calls-from-join-group)
+  add-to-runtime-log  "leave"                   "call-count-within-actions"                                 true      (assert-call-count-within-actions "leave")
 
   ; ---------- RECRUIT ----------
   add-to-runtime-log  "recruit"                 "call-count-within-decisions"                               true      (assert-call-count-within-decisions "recruit")
-  add-to-runtime-log  "recruit"                 "call-count-matches-actions"                                true      (assert-call-count-matches-actions "recruit")
+  add-to-runtime-log  "recruit"                 "call-count-within-actions"                                 true      (assert-call-count-within-actions "recruit")
 
   ; ---------- EXPEL ----------
   add-to-runtime-log  "expel"                   "call-count-within-decisions"                               true      (assert-call-count-within-decisions "expel")
-  add-to-runtime-log  "expel"                   "call-count-matches-actions"                                true      (assert-call-count-matches-actions "expel")
+  add-to-runtime-log  "expel"                   "call-count-within-actions"                                 true      (assert-call-count-within-actions "expel")
 
   ; ---------- JOIN-GROUP ----------
   add-to-runtime-log  "join-group"              "calls-to-join-group-less-than-or-equal-to-number-actions"  true      (assert-calls-to-join-group-less-than-or-equal-to-number-actions)
@@ -820,22 +820,22 @@ to run-runtime-verification-social-behavior
 
   ; ---------- PICK-UP ----------
   add-to-runtime-log  "pick-up"                 "call-count-within-decisions"                               true      (assert-call-count-within-decisions "pick-up")
-  add-to-runtime-log  "pick-up"                 "call-count-matches-actions"                                true      (assert-call-count-matches-actions "pick-up")
+  add-to-runtime-log  "pick-up"                 "call-count-within-actions"                                 true      (assert-call-count-within-actions "pick-up")
   add-to-runtime-log  "pick-up"                 "gestatees-not-pick-up"                                     true      (assert-gestatees-not-pick-up)
 
   ; ---------- PUT-DOWN ----------
-  add-to-runtime-log  "put-down"                "call-count-within-decisions"                               true      (assert-call-count-within-decisions "put-down")
-  add-to-runtime-log  "put-down"                "call-count-matches-actions"                                true      (assert-call-count-matches-actions "put-down")
+  add-to-runtime-log  "put-down"                "call-count-within-decisions-plus-calls-from-carry"         true      (assert-put-down-calls-within-decisions-plus-calls-from-carry)
+  add-to-runtime-log  "put-down"                "call-count-within-actions"                                 true      (assert-call-count-within-actions "put-down")
   add-to-runtime-log  "put-down"                "gestatees-not-put-down"                                    true      (assert-gestatees-not-put-down)
 
   ; ---------- CLING-TO ----------
   add-to-runtime-log  "cling-to"                "call-count-within-decisions"                               true      (assert-call-count-within-decisions "cling-to")
-  add-to-runtime-log  "cling-to"                "call-count-matches-actions"                                true      (assert-call-count-matches-actions "cling-to")
+  add-to-runtime-log  "cling-to"                "call-count-within-actions"                                 true      (assert-call-count-within-actions "cling-to")
   add-to-runtime-log  "cling-to"                "gestatees-not-cling-to"                                    true      (assert-gestatees-not-cling-to)
 
   ; ---------- SQUIRM-FROM ----------
   add-to-runtime-log  "squirm-from"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "squirm-from")
-  add-to-runtime-log  "squirm-from"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "squirm-from")
+  add-to-runtime-log  "squirm-from"             "call-count-within-actions"                                 true      (assert-call-count-within-actions "squirm-from")
   add-to-runtime-log  "squirm-from"             "gestatees-not-squirm-from"                                 true      (assert-gestatees-not-squirm-from)
 
   ; ---------- CARRY ----------
@@ -851,25 +851,25 @@ to run-runtime-verification-social-behavior
 
   ; ---------- ATTACK ----------
   add-to-runtime-log  "attack"                  "call-count-within-decisions"                               true      (assert-call-count-within-decisions "attack")
-  add-to-runtime-log  "attack"                  "call-count-matches-actions"                                true      (assert-call-count-matches-actions "attack")
+  add-to-runtime-log  "attack"                  "call-count-within-actions"                                 true      (assert-call-count-within-actions "attack")
   add-to-runtime-log  "attack"                  "gestatees-not-attack"                                      true      (assert-gestatees-not-attack)
 
   ; ---------- HARM ----------
-  add-to-runtime-log  "harm"                    "calls-to-attack-greater-than-or-equal-to-calls-to-harm"    true      (assert-calls-to-attack-greater-than-or-equal-to-calls-to-harm)
+  add-to-runtime-log  "harm"                    "calls-to-harm-at-most-double-calls-to-attack"              true      (assert-calls-to-harm-at-most-double-calls-to-attack)
   add-to-runtime-log  "harm"                    "number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm" true      (assert-number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm)
 
   ; ---------- HELP ----------
   add-to-runtime-log  "help"                    "call-count-within-decisions"                               true      (assert-call-count-within-decisions "help")
-  add-to-runtime-log  "help"                    "call-count-matches-actions"                                true      (assert-call-count-matches-actions "help")
+  add-to-runtime-log  "help"                    "call-count-within-actions"                                 true      (assert-call-count-within-actions "help")
   add-to-runtime-log  "help"                    "gestatees-not-help"                                        true      (assert-gestatees-not-help)
 
   ; ---------- AID ----------
-  add-to-runtime-log  "aid"                     "calls-to-help-greater-than-or-equal-to-calls-to-aid"       true      (assert-calls-to-help-greater-than-or-equal-to-calls-to-aid)
+  add-to-runtime-log  "aid"                     "calls-to-aid-at-most-double-calls-to-help"                 true      (assert-calls-to-aid-at-most-double-calls-to-help)
   add-to-runtime-log  "aid"                     "number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid" true      (assert-number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid)
 
   ; ---------- MATE-WITH ----------
   add-to-runtime-log  "mate-with"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "mate-with")
-  add-to-runtime-log  "mate-with"               "call-count-matches-actions"                                true      (assert-call-count-matches-actions "mate-with")
+  add-to-runtime-log  "mate-with"               "call-count-within-actions"                                 true      (assert-call-count-within-actions "mate-with")
   add-to-runtime-log  "mate-with"               "calls-to-mate-with-non-zero-if-individual-born-timestep"   true      (assert-calls-to-mate-with-non-zero-if-individual-born-timestep)
 end
 
@@ -927,8 +927,32 @@ end
 
 to-report assert-call-count-matches-actions [ subroutine-name ]
   ; True when a subroutine was called exactly once per completed action of that type.
+  ; Only valid for subroutines whose action is recorded by nothing except their own call. The 13
+  ; interaction subroutines that get-action-cost-of can complete use assert-call-count-within-actions
+  ; below instead.
   if not profiler-window-is-valid? [ report "skipped" ]
   report profiler:calls subroutine-name = action-count-for subroutine-name
+end
+
+to-report assert-call-count-within-actions [ subroutine-name ]
+  ; True when a subroutine was not called more times than its action was recorded.
+  ;
+  ; Used instead of assert-call-count-matches-actions for the 13 interaction subroutines named as
+  ; the action in a get-action-cost-of call: supply-to, demand-from, join, leave, recruit, expel,
+  ; pick-up, put-down, cling-to, squirm-from, help, attack, mate-with. get-action-cost-of pays for
+  ; matching decisions and records them with complete-action WITHOUT calling the subroutine -- both
+  ; the caller's own duplicate decisions toward the same target (sta2us emits one decision per
+  ; allele per matching target, so duplicates are normal) and the target's reciprocal decision. So
+  ; actions routinely exceed calls, and `=` fails in normal operation. Every call still records its
+  ; action on its first line, so calls <= actions holds.
+  ;
+  ; Measured 2026-09-11 on one tick of data/population.csv: help 63 calls / 95 actions, attack 57 /
+  ; 104, supply-to 22 / 33.
+  ;
+  ; Note the reverse bound, actions <= decisions, does NOT hold in v1.2.0-compatible code: a decision
+  ; can be paid for and acted on twice in one tick. That is a known model bug deferred past v1.4.0.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  report profiler:calls subroutine-name <= action-count-for subroutine-name
 end
 
 ;====================================================================================================================================================
@@ -1171,6 +1195,16 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 ; SUVIVAL-CHANCE
 ; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-survival-chance-calls-within-decisions-plus-calls-from-aid-and-harm
+  ; survival-chance is called once per paid survival-chance decision in do-actions, AND by aid and
+  ; harm, which each do `ask target [ survival-chance ... ]` at most once per call with no decision
+  ; behind it. So calls <= decisions alone fails whenever anyone is aided or harmed; this bound is
+  ; exact. Measured 2026-09-11: 298 calls <= 202 decisions + 65 aid + 41 harm = 308.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  report ( profiler:calls "survival-chance" ) <=
+    ( decision-count-for "survival-chance" ) + ( profiler:calls "aid" ) + ( profiler:calls "harm" )
+end
 
 to-report assert-all-individuals-survival-chance-between-zero-and-one
   report not any? anima1z with [ survival.chance < 0 or survival.chance > 1 ]
@@ -1595,6 +1629,17 @@ end
 ; ===== Social Behavior =====
 
 ; ---------------------------------------------------------------------------------------------------------
+; LEAVE
+; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-leave-calls-within-decisions-plus-calls-from-join-group
+  ; leave is called once per paid leave decision in do-actions, AND by join-group, which does
+  ; `leave self 0` at most once per call with no leave decision behind it.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  report ( profiler:calls "leave" ) <= ( decision-count-for "leave" ) + ( profiler:calls "join-group" )
+end
+
+; ---------------------------------------------------------------------------------------------------------
 ; JOIN-GROUP
 ; ---------------------------------------------------------------------------------------------------------
 
@@ -1631,6 +1676,17 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 ; PUT-DOWN
 ; ---------------------------------------------------------------------------------------------------------
+
+to-report assert-put-down-calls-within-decisions-plus-calls-from-carry
+  ; put-down is called once per paid put-down decision in do-actions, AND by carry, which asks every
+  ; animal currently carrying the target to `put-down target 0`. carry only adds the target to an
+  ; inventory when nobody (living or dead) is carrying it, so each target has at most one carrier and
+  ; each carry call triggers at most one put-down. That precondition can be broken only by an
+  ; imported population file that lists one animal in two inventories -- which
+  ; assert-not-any-individuals-in-multiple-carried-items-inventories would also flag.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  report ( profiler:calls "put-down" ) <= ( decision-count-for "put-down" ) + ( profiler:calls "carry" )
+end
 
 to-report assert-gestatees-not-put-down
   report not any? anima1z with [ life.history = "gestatee" and my-actions-include "put-down" ]
@@ -1699,9 +1755,12 @@ end
 ; HARM
 ; ---------------------------------------------------------------------------------------------------------
 
-to-report assert-calls-to-attack-greater-than-or-equal-to-calls-to-harm
+to-report assert-calls-to-harm-at-most-double-calls-to-attack
+  ; harm is called only from attack, at most twice per call: once for the caller and once via
+  ; `ask target [ harm myself net-cost ]` when the target also paid and wins its size roll. v1.2.0's
+  ; `calls to attack >= calls to harm` assumed at most once and fails whenever both harms happen.
   if not profiler-window-is-valid? [ report "skipped" ]
-  report profiler:calls "attack" >= profiler:calls "harm"
+  report 2 * ( profiler:calls "attack" ) >= ( profiler:calls "harm" )
 end
 
 to-report assert-number-actions-for-attack-greater-than-or-equal-to-number-actions-for-harm
@@ -1720,9 +1779,12 @@ end
 ; AID
 ; ---------------------------------------------------------------------------------------------------------
 
-to-report assert-calls-to-help-greater-than-or-equal-to-calls-to-aid
+to-report assert-calls-to-aid-at-most-double-calls-to-help
+  ; aid is called only from help, at most twice per call: once for the caller and once via
+  ; `ask target [ aid myself net-cost ]` when the target also paid. v1.2.0's `calls to help >= calls
+  ; to aid` assumed at most once. Measured 2026-09-11: help 63, aid 65.
   if not profiler-window-is-valid? [ report "skipped" ]
-  report profiler:calls "help" >= profiler:calls "aid"
+  report 2 * ( profiler:calls "help" ) >= ( profiler:calls "aid" )
 end
 
 to-report assert-number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid
