@@ -1618,8 +1618,9 @@ to do-actions
                                                                  ; been acted upon.
 
       if ( not done and                                          ; If the decision has not already been acted upon
-        check-energy vector ) [                                  ; and the caller has sufficient energy to perform
-                                                                 ; the action, then the action can be performed.
+        pay-for-decision vector ) [                              ; and the caller can pay its energy cost -- which is
+                                                                 ; deducted here, and marks the decision done -- then
+                                                                 ; the action can be performed.
 
         let target item 1 vector                                 ; Identify the target of the decision.
         let action item 2 vector                                 ; Identify which action the caller has decided
@@ -1729,23 +1730,33 @@ end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
 ;
-; CHECK THAT CALLER HAS SUFFICIENT ENERGY TO ACT UPON DECISION
+; PAY THE ENERGY COST OF A DECISION SO IT CAN BE ACTED UPON
 ;
-; The caller can only perform an action if it has sufficient energy allocated for that purpose. In this
-; subroutine, the caller looks at a single decision vector
+; The caller can only perform an action if it has sufficient energy allocated for that purpose. Given a single
+; decision vector, this subroutine confirms that the caller can afford the cost and, if so, PAYS IT: the cost is
+; deducted from the caller's energy supply and the decision is marked as having been acted upon, so that the same
+; decision is never paid for twice. Note that the payment happens here, BEFORE the corresponding action subroutine
+; is dispatched, and is not refunded if that action does not go on to execute -- an individual that is resting, or
+; whose target is out of range, has still paid. This is deliberate: the cost is the cost of the decision, not of
+; its execution. For one family of decisions -- see get-action-cost-of -- paying is the entire action.
 ;
-; ENTRY: model-structure | If currently aspatial then always returns true
+; ENTRY: vector | A single decision vector, [ ? target action cost done ]. Item 3 is the cost; item 4 is the
+;        done flag that this subroutine sets.
 ;
-;        Current spatial coordinates of the caller.
+;        model-structure | If currently "free-lunch" then any amount of energy is sufficient.
 ;
-;        Current spatial coordinates of the target.
+;        Current energy.supply of the caller.
 ;
+;        decision.vectors | The caller's own decisions, which this subroutine rewrites.
 ;
-; EXIT:  Returns true or false depending on if distance between caller and target is within bounds.
+; EXIT:  Returns true if the cost was affordable and has now been paid, false otherwise. When true, the caller's
+;        energy.supply has been reduced by the cost and the matching entry in decision.vectors has been marked
+;        done. When false, nothing has changed. Note that a cost of exactly 0 is NOT affordable outside
+;        "free-lunch", so such a decision is never marked done and never acted upon.
 ;
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
-to-report check-energy [ vector ]
+to-report pay-for-decision [ vector ]
   let cost item 3 vector                                       ; Identify the cost of the decision.
   let abs-cost abs cost
   let passes-energy-check ifelse-value                         ; Confirm if caller's energy is sufficient.
@@ -1800,7 +1811,7 @@ to-report get-action-cost-of [ target action-name ]
 
   ask target [                                                 ; The target updates these decisions to
     foreach not-done-decisions [ vector ->                     ; completed actions if they have sufficient
-      if ( check-energy vector ) [                             ; energy.
+      if ( pay-for-decision vector ) [                         ; energy.
         complete-action
         ( item 1 vector )
         ( item 2 vector )
