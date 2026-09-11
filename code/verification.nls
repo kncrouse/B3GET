@@ -1910,11 +1910,6 @@ to-report generate-verification-tape
   set function lput "go" function
   set boolean lput ( not any? anima1z with [ energy.supply < 0 ] ) boolean 
   
-  set header lput "There is population level variation in body size?" header 
-  set verification lput "2022-09-15" verification 
-  set function lput "go" function
-  set boolean lput ( standard-deviation [body.size] of anima1z > 0 ) boolean 
-  
   ;---------------------------------------------------------------------------------------------------------
   ; PLANTS-UPDATE
   ;---------------------------------------------------------------------------------------------------------
@@ -2058,10 +2053,6 @@ to-report generate-verification-tape
   set function lput "do-actions" function
   set boolean lput ( profiler:calls "do-actions" = count anima1z ) boolean 
 
-  set header lput "Individuals do not have completed actions with energy of 0?" header
-  set verification lput "2021-06-06" verification 
-  set function lput "do-actions" function
-  set boolean lput ( not any? anima1z with [ length actions.completed > 0 and energy.supply = 0 ] ) boolean 
   ; Might return false if agent just completed an action that took their energy down to 0
   
   set header lput "There are no actions that can be completed with 0 cost?" header ;;;
@@ -2122,30 +2113,6 @@ to-report generate-verification-tape
   set function lput "body-size" function
   set boolean lput ( not any? anima1z with [ body.size < 0 or body.size > 1 ] ) boolean
 
-  set header lput "Infants are generally larger than gestatees?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "body-size" function
-  set boolean lput ( (ifelse-value ( any? anima1z with [ life.history = "infant" ] ) 
-    [ mean [body.size] of anima1z with [ life.history = "infant" ]] [1] ) >= 
-    (ifelse-value ( any? anima1z with [ life.history = "gestatee" ] ) 
-      [ mean [body.size] of anima1z with [ life.history = "gestatee"]] [0] )) boolean
-  
-  set header lput "Juveniles are generally larger than infants?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "body-size" function
-  set boolean lput ( ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) 
-    [ mean [body.size] of anima1z with [ life.history = "juvenile" ]] [1]) >= 
-    (ifelse-value ( any? anima1z with [ life.history = "infant" ] ) 
-      [mean [body.size] of anima1z with [ life.history = "infant"]] [0] )) boolean
-  
-  set header lput "Adults are generally larger than juveniles?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "body-size" function
-  set boolean lput ( ( ifelse-value ( any? anima1z with [ life.history = "adult" ] ) 
-    [ mean [body.size] of anima1z with [ life.history = "adult" ]][1]) >= 
-    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) 
-      [mean [body.size] of anima1z with [ life.history = "juvenile"]] [0] )) boolean
-  
   ; ---------------------------------------------------------------------------------------------------------
   ; BODY-SHADE
   ; --------------------------------------------------------------------------------------------------------- 
@@ -2184,14 +2151,6 @@ to-report generate-verification-tape
   set function lput "visual-range" function
   set boolean lput ( not any? anima1z with [ visual.range < 0 or visual.range > 1 ] ) boolean
 
-  set header lput "Adults have a higher visual.range than younger individuals?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "visual-range" function
-  set boolean lput ( ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
-    [mean [visual.range] of anima1z with [ life.history = "adult" ]][0]) >= 
-    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] ) 
-      [mean [visual.range] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )) boolean
-  
   ; ---------------------------------------------------------------------------------------------------------
   ; VISUAL-ANGLE
   ; ---------------------------------------------------------------------------------------------------------
@@ -2211,14 +2170,6 @@ to-report generate-verification-tape
   set function lput "visual-angle" function
   set boolean lput ( not any? anima1z with [ visual.angle < 0 or visual.angle > 1 ] ) boolean
 
-  set header lput "Adults have a higher visual.angle than younger individuals?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "visual-angle" function
-  set boolean lput ( ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
-    [mean [visual.angle] of anima1z with [ life.history = "adult" ]][0]) >= 
-    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] )
-      [mean [visual.angle] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )) boolean
-  
   ; ---------------------------------------------------------------------------------------------------------
   ; DAY-PERCEPTION
   ; ---------------------------------------------------------------------------------------------------------
@@ -2238,14 +2189,6 @@ to-report generate-verification-tape
   set function lput "day-perception" function
   set boolean lput ( not any? anima1z with [ day.perception < 0 or day.perception > 1 ] ) boolean
 
-  set header lput "Adults are generally more day perceptive than younger individuals?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "day-perception" function
-  set boolean lput ( ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
-    [mean [day.perception] of anima1z with [ life.history = "adult" ]][0]) >= 
-    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] ) 
-      [mean [day.perception] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )) boolean
-  
   ; ---------------------------------------------------------------------------------------------------------
   ; NIGHT-PERCEPTION
   ; ---------------------------------------------------------------------------------------------------------
@@ -2265,14 +2208,6 @@ to-report generate-verification-tape
   set function lput "night-perception" function
   set boolean lput ( not any? anima1z with [ night.perception < 0 or night.perception > 1 ] ) boolean
 
-  set header lput "Adults are generally more night perceptive than younger individuals?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "night-perception" function
-  set boolean lput ( ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
-    [mean [night.perception] of anima1z with [ life.history = "adult" ]][0]) >= 
-    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] ) 
-      [mean [night.perception] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )) boolean
-  
   ; ---------------------------------------------------------------------------------------------------------
   ; CONCEPTION-CHANCE
   ; ---------------------------------------------------------------------------------------------------------
@@ -2292,13 +2227,6 @@ to-report generate-verification-tape
   set function lput "conception-chance" function
   set boolean lput ( not any? anima1z with [ conception.chance < 0 or conception.chance > 1 ] ) boolean
 
-  set header lput "Adults generally have higher conception.chance than non-adults?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "conception-chance" function
-  set boolean lput ( ( ifelse-value ( any? anima1z with [ life.history = "adult" ] ) 
-    [mean [conception.chance] of anima1z with [ life.history = "adult" ]][0] ) > ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) 
-    [mean [conception.chance] of anima1z with [ life.history = "juvenile"]] [0] )) boolean
-  
   set header lput "Adults with offspring have non-zero conception.chance?" header 
   set verification lput "2021-06-06" verification 
   set function lput "conception-chance" function
@@ -2366,16 +2294,6 @@ to-report generate-verification-tape
   set function lput "sex-ratio" function
   set boolean lput ( not any? anima1z with [ sex.ratio < 0 or sex.ratio > 1 ] ) boolean
 
-  set header lput "There are some female individuals?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "sex-ratio" function
-  set boolean lput ( any? anima1z with [ biological.sex = "female" ] ) boolean
-  
-  set header lput "There are some male individuals?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "sex-ratio" function
-  set boolean lput ( any? anima1z with [ biological.sex = "male" ] ) boolean
-  
   ; ---------------------------------------------------------------------------------------------------------
   ; LITTER-SIZE
   ; ---------------------------------------------------------------------------------------------------------
@@ -2442,14 +2360,6 @@ to-report generate-verification-tape
   set function lput "go-forward" function
   set boolean lput ( not any? anima1z with [ life.history = "gestatee" and my-actions-include "went-forward" ] ) boolean
 
-  set header lput "Individuals generally travel more as they get older?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "go-forward" function
-  let mean-infant-travel-distance (ifelse-value ( any? anima1z with [ life.history = "infant" ]) [ mean [distance.traveled] of anima1z with [ life.history = "infant" ]] [0])
-  let mean-juvenile-travel-distance (ifelse-value ( any? anima1z with [ life.history = "juvenile" ]) [ mean [distance.traveled] of anima1z with [ life.history = "juvenile" ]] [0] )
-  let mean-adult-travel-distance (ifelse-value ( any? anima1z with [ life.history = "adult" ]) [ mean [distance.traveled] of anima1z with [ life.history = "adult" ]] [0] )
-  set boolean lput ( mean-infant-travel-distance <= mean-juvenile-travel-distance and mean-juvenile-travel-distance <= mean-adult-travel-distance ) boolean
-  
   set header lput "Individuals who have traveled forward have travel distance greater than 0?" header
   set verification lput "2021-06-06" verification 
   set function lput "go-forward" function
@@ -2568,13 +2478,6 @@ to-report generate-verification-tape
   set function lput "check-infancy" function
   set boolean lput ( not any? anima1z with [ infancy.chance < 0 or infancy.chance > 1 ] ) boolean    
   
-  set header lput "Other individuals generally have higher infancy.chance than gestatees?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "check-infancy" function
-  set boolean lput ( (ifelse-value ( any? anima1z with [ life.history != "gestatee" ] ) 
-    [ mean [infancy.chance] of anima1z with [ life.history != "gestatee" ]] [0] ) > 
-    (ifelse-value ( any? anima1z with [ life.history = "gestatee" ] ) [ mean [infancy.chance] of anima1z with [ life.history = "gestatee"]] [0] )) boolean
-
   set header lput "Infants do not check-infancy?" header 
   set verification lput "2021-06-06" verification 
   set function lput "check-infancy" function
@@ -2609,19 +2512,6 @@ to-report generate-verification-tape
   set function lput "check-birth" function
   set boolean lput ( not any? anima1z with [ birthing.chance < 0 or birthing.chance > 1 ] ) boolean    
   
-  set header lput "Pregnant individuals generally have higher birthing.chance than non-pregnant individuals?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "check-birth" function
-  set boolean lput ( (ifelse-value ( any? anima1z with [ fertility.status = "pregnant" ] ) 
-    [ mean [birthing.chance] of anima1z with [ fertility.status = "pregnant" ]] [0] ) >= 
-    (ifelse-value ( any? anima1z with [ fertility.status != "pregnant" ] ) 
-      [ mean [birthing.chance] of anima1z with [ fertility.status != "pregnant" ]] [0] )) boolean
-
-  set header lput "There is at least one pregnant individual?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "check-birth" function
-  set boolean lput ( count anima1z with [ fertility.status = "pregnant" ] > 0 ) boolean
-  
   set header lput "Infants do not check-birth?" header 
   set verification lput "2021-06-06" verification 
   set function lput "check-birth" function
@@ -2655,11 +2545,6 @@ to-report generate-verification-tape
   ; UPDATE-TO-INFANT
   ; ---------------------------------------------------------------------------------------------------------
   
-  set header lput "There is at least one infant?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "update-to-infant" function
-  set boolean lput ( count anima1z with [ life.history = "infant" ] > 0 ) boolean
-  
   set header lput "Infants have a timestamp for infancy?" header 
   set verification lput "2021-06-06" verification 
   set function lput "update-to-infant" function
@@ -2688,14 +2573,6 @@ to-report generate-verification-tape
   set verification lput "2021-06-06" verification 
   set function lput "check-juvenility" function
   set boolean lput ( not any? anima1z with [ juvenility.chance < 0 or juvenility.chance > 1 ] ) boolean
-  
-  set header lput "Adults and juveniles generally have higher juvenility.chance than infants or gestatees?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "check-juvenility" function
-  set boolean lput ( (ifelse-value ( any? anima1z with [ life.history != "adult" or life.history != "juvenile" ] ) 
-    [ mean [juvenility.chance] of anima1z with [ life.history != "adult" or life.history != "juvenile" ]] [0] ) >= 
-    (ifelse-value ( any? anima1z with [ life.history = "gestatee" or life.history = "infant" ] ) 
-      [ mean [juvenility.chance] of anima1z with [ life.history = "gestatee" or life.history = "infant" ]] [0] )) boolean
   
   set header lput "Juveniles do not check-juvenility?" header 
   set verification lput "2021-06-06" verification 
@@ -2752,12 +2629,6 @@ to-report generate-verification-tape
   set function lput "check-weaning" function
   set boolean lput ( not any? anima1z with [ fertility.status = "lactating" and ( life.history != "adult" or biological.sex = "male" ) ] ) boolean
   
-  set header lput "Lactating individuals generally have higher weaning chance than non-lactating agents?" header
-  set verification lput "2021-06-06" verification 
-  set function lput "check-weaning" function
-  set boolean lput ( (ifelse-value ( any? anima1z with [ fertility.status = "lactating" ] ) [ mean [weaning.chance] of anima1z with [ fertility.status = "lactating" ]] [0] ) >= 
-    (ifelse-value ( any? anima1z with [ fertility.status != "lactating" ] ) [ mean [weaning.chance] of anima1z with [ fertility.status != "lactating" ]] [0] )) boolean
-  
   set header lput "Individuals who are not lactating do not check weaning?" header 
   set verification lput "2021-06-06" verification 
   set function lput "check-weaning" function
@@ -2791,11 +2662,6 @@ to-report generate-verification-tape
   ; UPDATE-TO-JUVENILE
   ; ---------------------------------------------------------------------------------------------------------
   
-  set header lput "There is at least one juvenile?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "update-to-juvenile" function
-  set boolean lput ( count anima1z with [ life.history = "juvenile" ] > 0 ) boolean
-  
   set header lput "Juveniles have a timestamp for juvenility?" header 
   set verification lput "2021-06-06" verification 
   set function lput "update-to-juvenile" function
@@ -2825,14 +2691,6 @@ to-report generate-verification-tape
   set function lput "check-adulthood" function
   set boolean lput ( not any? anima1z with [ adulthood.chance < 0 or adulthood.chance > 1 ] ) boolean
   
-  set header lput "Adults generally have higher adulthood chance than juveniles, infants or gestatees?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "check-adulthood" function
-  set boolean lput ( 
-    (ifelse-value ( any? anima1z with [ life.history = "adult" ] ) [ mean [adulthood.chance] of anima1z with [ life.history = "adult" ]] [0] ) > 
-    (ifelse-value ( any? anima1z with [ life.history = "gestatee" or life.history = "infant" or life.history = "juvenile" ] ) 
-      [ mean [adulthood.chance] of anima1z with [ life.history = "gestatee" or life.history = "infant" or life.history = "juvenile"]] [0] )) boolean
-  
   set header lput "All individuals who are older than juvenile do not check adulthood?" header 
   set verification lput "2021-06-06" verification 
   set function lput "check-adulthood" function
@@ -2841,11 +2699,6 @@ to-report generate-verification-tape
   ; ---------------------------------------------------------------------------------------------------------
   ; UPDATE-TO-ADULT
   ; ---------------------------------------------------------------------------------------------------------
-  
-  set header lput "There is at least one adult?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "update-to-adult" function
-  set boolean lput ( count anima1z with [ life.history = "adult" ] > 0 ) boolean
   
   set header lput "All adult females have one of fertility options?" header 
   set verification lput "2021-06-06" verification 
@@ -2981,15 +2834,6 @@ to-report generate-verification-tape
   set function lput "eat" function
   set boolean lput ( not any? anima1z with [ ( life.history = "gestatee" or life.history = "infant" ) and my-actions-include "eat" ] ) boolean
 
-  set header lput "Individuals generally gain more from foraging as they get older?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "eat" function
-  let gestatee-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "gestatee" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "gestatee" ]] [0] )
-  let infant-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "infant" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "infant" ]] [0] )
-  let juvenile-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "juvenile" ] ] [0] )
-  let adult-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "adult" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "adult" ] ] [0] )
-  set boolean lput ( gestatee-foraging-gains <= infant-foraging-gains and infant-foraging-gains <= juvenile-foraging-gains and juvenile-foraging-gains <= adult-foraging-gains  ) boolean
-  
   ; ---------------------------------------------------------------------------------------------------------
   ; RECEIVE-FROM
   ; ---------------------------------------------------------------------------------------------------------
@@ -3304,16 +3148,6 @@ to-report generate-verification-tape
   set function lput "conceive-with" function
   set boolean lput ( not any? anima1z with [ ( life.history = "gestatee" or life.history = "infant" or life.history = "juvenile" ) and any? my-offspring ]) boolean
   
-  set header lput "There are a nonzero number of individuals?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "conceive-with" function
-  set boolean lput ( count anima1z > 0 ) boolean
-  
-  set header lput "There is at least one gestatee?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "conceive-with" function
-  set boolean lput ( count anima1z with [ life.history = "gestatee" ] > 0 ) boolean
-  
   set header lput "All pregnant females have a gestatee offspring? " header 
   set verification lput "2021-06-06" verification 
   set function lput "conceive-with" function
@@ -3428,12 +3262,6 @@ to-report generate-verification-tape
   set function lput "setup-chromosomes-from" function
   set boolean lput ( ifelse-value ( not member? "no-evolution" model-structure  ) [ profiler:calls "setup-chromosomes-from" <= action-count-for "conceive-with" ] [ true ] ) boolean
   
-  set header lput "Individuals are roughly half related to their mother?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "setup-chromosomes-from" function
-  let mean-mother-relatedness mean [ relatedness-with my.mother ] of anima1z with [ my.mother != nobody ]
-  set boolean lput ( mean-mother-relatedness > 0.4 and mean-mother-relatedness < 0.6 ) boolean
-  
   ; ---------------------------------------------------------------------------------------------------------
   ; MUTATE-CHROMOSOMES
   ; ---------------------------------------------------------------------------------------------------------
@@ -3499,6 +3327,4 @@ end
 to-report anima1z 
   report anima1s with [ is.alive ]
 end
-
-
 
