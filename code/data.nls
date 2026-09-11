@@ -371,6 +371,40 @@ to import-population
       update-appearance ; One the agent is updated with its attributes, update its appearance to match
     ]
 
+    ; --------------------------------------------------------------------------------------------- ;
+    ; REBASE GENERATION NUMBERS OF IMPORTED INDIVIDUALS
+    ;
+    ; Imported individuals were born in some earlier simulation, so the generation.number stored in
+    ; the file does not describe this run. By default their numbers are shifted so that the newest
+    ; imported generation becomes 0. That makes "generation.number > 0" mean "born during this
+    ; simulation", which is what the verification checks need. Ancestors that are also present in
+    ; the file end up negative, which keeps the relative lineage structure of the imported group
+    ; intact.
+    ;
+    ; Set reset-generations-on-import? to false to keep the file's original numbers instead.
+    ;
+    ; Either way, generations-at-import records the highest generation number present once
+    ; importing has finished, so "generation.number > generations-at-import" identifies individuals
+    ; born during this simulation in both modes. (Recording the size of the shift, so that total
+    ; lineage depth across runs can be reconstructed, is a deliberate TODO.)
+    ;
+    ; generation.number feeds into no simulation behaviour -- it is only reported and displayed --
+    ; so rebasing it cannot change simulation results.
+    ; --------------------------------------------------------------------------------------------- ;
+
+    ask anima1s with [ not is-number? generation.number ]        ; Guard against files that leave the
+    [ set generation.number 0 ]                                  ; column blank or non-numeric.
+
+    if ( any? anima1s ) [
+      let newest-imported-generation max [generation.number] of anima1s
+      ifelse ( reset-generations-on-import? = false )
+      [ set generations-at-import newest-imported-generation ]   ; Keep original numbers as they are.
+      [ ask anima1s                                              ; Otherwise rebase so the newest
+        [ set generation.number                                  ; imported generation sits at 0.
+          ( generation.number - newest-imported-generation ) ]
+        set generations-at-import 0 ]
+    ]
+
     update-metafile "population" population (word "POPULATION IMPORTED " population )
 
   ][ set population "" ] ; If the population file cannot be found, set the population textbox to blank

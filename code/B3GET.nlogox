@@ -399,6 +399,8 @@ globals [
   decisions-made-this-timestep     ; Complete list of decisions made by all anima1s this timestep
   actions-completed-this-timestep  ; Complete list of actions completed by all anima1s this timestep
   verification-results             ; Record of verification assessments during this simulation
+  reset-generations-on-import?     ; When true (the default), importing a population shifts generation.number so the newest imported generation becomes 0
+  generations-at-import            ; Highest generation.number present once importing finished; anything above this was born during THIS simulation
   setup-verification-log           ; New GenoScope-style verification suite: results of setup checks
   runtime-verification-log         ; New GenoScope-style verification suite: results of runtime checks
   code-location                    ; New GenoScope-style verification suite: name of the currently-running verification procedure, for debugging
@@ -520,6 +522,10 @@ to setup-parameters
   if ( minimum-population-size = 0 )                           ; Only used for "stork" code
   [ set minimum-population-size 150 ]
 
+  if ( reset-generations-on-import? = 0 )                      ; Imported populations have their generation
+  [ set reset-generations-on-import? true ]                    ; numbers rebased by default, so that
+  set generations-at-import 0                                  ; "generation.number > generations-at-import"
+                                                               ; means "born during this simulation."
   set verification-results []                                  ; These global variables are lists that need
   set setup-verification-log []                                ; to be initialized here so that they can be
   set runtime-verification-log []                              ; referenced in the program.

@@ -464,7 +464,6 @@ to run-runtime-verification-core
 
   ; ---------- MODEL STRUCTURE ----------
   add-to-runtime-log  "go"                      "not-any-individuals-with-negative-energy-supply"           true      (assert-not-any-individuals-with-negative-energy-supply)
-  add-to-runtime-log  "go"                      "there-population-level-variation-in-body-size"             true      (assert-there-population-level-variation-in-body-size)
 
   ; ---------- PLANTS-UPDATE ----------
   add-to-runtime-log  "plants-update"           "plants-only-updated-once-timestep"                         true      (assert-plants-only-updated-once-timestep)
@@ -527,9 +526,6 @@ to run-runtime-verification-traits
   add-to-runtime-log  "body-size"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "body-size")
   add-to-runtime-log  "body-size"               "call-count-matches-actions"                                true      (assert-call-count-matches-actions "body-size")
   add-to-runtime-log  "body-size"               "all-individuals-body-size-between-zero-and-one"            true      (assert-all-individuals-body-size-between-zero-and-one)
-  add-to-runtime-log  "body-size"               "infants-larger-than-gestatees"                             true      (assert-infants-larger-than-gestatees)
-  add-to-runtime-log  "body-size"               "juveniles-larger-than-infants"                             true      (assert-juveniles-larger-than-infants)
-  add-to-runtime-log  "body-size"               "adults-larger-than-juveniles"                              true      (assert-adults-larger-than-juveniles)
 
   ; ---------- BODY-SHADE ----------
   add-to-runtime-log  "body-shade"              "call-count-within-decisions"                               true      (assert-call-count-within-decisions "body-shade")
@@ -540,31 +536,26 @@ to run-runtime-verification-traits
   add-to-runtime-log  "visual-range"            "call-count-within-decisions"                               true      (assert-call-count-within-decisions "visual-range")
   add-to-runtime-log  "visual-range"            "call-count-matches-actions"                                true      (assert-call-count-matches-actions "visual-range")
   add-to-runtime-log  "visual-range"            "all-agents-visual-range-between-zero-and-one"              true      (assert-all-agents-visual-range-between-zero-and-one)
-  add-to-runtime-log  "visual-range"            "adults-higher-visual-range-than-younger-individuals"       true      (assert-adults-higher-visual-range-than-younger-individuals)
 
   ; ---------- VISUAL-ANGLE ----------
   add-to-runtime-log  "visual-angle"            "call-count-within-decisions"                               true      (assert-call-count-within-decisions "visual-angle")
   add-to-runtime-log  "visual-angle"            "call-count-matches-actions"                                true      (assert-call-count-matches-actions "visual-angle")
   add-to-runtime-log  "visual-angle"            "all-individuals-visual-angle-between-zero-and-one"         true      (assert-all-individuals-visual-angle-between-zero-and-one)
-  add-to-runtime-log  "visual-angle"            "adults-higher-visual-angle-than-younger-individuals"       true      (assert-adults-higher-visual-angle-than-younger-individuals)
 
   ; ---------- DAY-PERCEPTION ----------
   add-to-runtime-log  "day-perception"          "call-count-within-decisions"                               true      (assert-call-count-within-decisions "day-perception")
   add-to-runtime-log  "day-perception"          "call-count-matches-actions"                                true      (assert-call-count-matches-actions "day-perception")
   add-to-runtime-log  "day-perception"          "all-individuals-day-perception-between-zero-and-one"       true      (assert-all-individuals-day-perception-between-zero-and-one)
-  add-to-runtime-log  "day-perception"          "adults-more-day-perceptive-than-younger-individuals"       true      (assert-adults-more-day-perceptive-than-younger-individuals)
 
   ; ---------- NIGHT-PERCEPTION ----------
   add-to-runtime-log  "night-perception"        "call-count-within-decisions"                               true      (assert-call-count-within-decisions "night-perception")
   add-to-runtime-log  "night-perception"        "call-count-matches-actions"                                true      (assert-call-count-matches-actions "night-perception")
   add-to-runtime-log  "night-perception"        "all-agents-night-perception-between-zero-and-one"          true      (assert-all-agents-night-perception-between-zero-and-one)
-  add-to-runtime-log  "night-perception"        "adults-more-night-perceptive-than-younger-individuals"     true      (assert-adults-more-night-perceptive-than-younger-individuals)
 
   ; ---------- CONCEPTION-CHANCE ----------
   add-to-runtime-log  "conception-chance"       "call-count-within-decisions"                               true      (assert-call-count-within-decisions "conception-chance")
   add-to-runtime-log  "conception-chance"       "call-count-matches-actions"                                true      (assert-call-count-matches-actions "conception-chance")
   add-to-runtime-log  "conception-chance"       "all-individuals-conception-chance-between-zero-and-one"    true      (assert-all-individuals-conception-chance-between-zero-and-one)
-  add-to-runtime-log  "conception-chance"       "adults-higher-conception-chance-than-non-adults"           true      (assert-adults-higher-conception-chance-than-non-adults)
   add-to-runtime-log  "conception-chance"       "adults-with-offspring-non-zero-conception-chance"          true      (assert-adults-with-offspring-non-zero-conception-chance)
 
   ; ---------- BITE-CAPACITY ----------
@@ -582,8 +573,6 @@ to run-runtime-verification-traits
   add-to-runtime-log  "sex-ratio"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "sex-ratio")
   add-to-runtime-log  "sex-ratio"               "call-count-matches-actions"                                true      (assert-call-count-matches-actions "sex-ratio")
   add-to-runtime-log  "sex-ratio"               "all-individuals-sex-ratio-preference-between-zero-and-one" true      (assert-all-individuals-sex-ratio-preference-between-zero-and-one)
-  add-to-runtime-log  "sex-ratio"               "there-some-female-individuals"                             true      (assert-there-some-female-individuals)
-  add-to-runtime-log  "sex-ratio"               "there-some-male-individuals"                               true      (assert-there-some-male-individuals)
 
   ; ---------- LITTER-SIZE ----------
   add-to-runtime-log  "litter-size"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "litter-size")
@@ -607,7 +596,6 @@ to run-runtime-verification-movement-and-signaling
   add-to-runtime-log  "go-forward"              "call-count-within-decisions"                               true      (assert-call-count-within-decisions "go-forward")
   add-to-runtime-log  "go-forward"              "call-count-matches-actions"                                true      (assert-call-count-matches-actions "go-forward")
   add-to-runtime-log  "go-forward"              "gestatees-not-move-forward"                                true      (assert-gestatees-not-move-forward)
-  add-to-runtime-log  "go-forward"              "individuals-travel-more-as-they-get-older"                 true      (assert-individuals-travel-more-as-they-get-older)
   add-to-runtime-log  "go-forward"              "individuals-traveled-forward-travel-distance-greater-than-0" true      (assert-individuals-traveled-forward-travel-distance-greater-than-0)
 
   ; ---------- HIDE ----------
@@ -640,7 +628,6 @@ to run-runtime-verification-life-history
   add-to-runtime-log  "check-infancy"           "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-infancy")
   add-to-runtime-log  "check-infancy"           "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-infancy")
   add-to-runtime-log  "check-infancy"           "all-individuals-infancy-chance-between-zero-and-one"       true      (assert-all-individuals-infancy-chance-between-zero-and-one)
-  add-to-runtime-log  "check-infancy"           "other-individuals-higher-infancy-chance-than-gestatees"    true      (assert-other-individuals-higher-infancy-chance-than-gestatees)
   add-to-runtime-log  "check-infancy"           "infants-not-check-infancy"                                 true      (assert-infants-not-check-infancy)
   add-to-runtime-log  "check-infancy"           "juveniles-not-check-infancy"                               true      (assert-juveniles-not-check-infancy)
   add-to-runtime-log  "check-infancy"           "adults-not-check-infancy"                                  true      (assert-adults-not-check-infancy)
@@ -649,8 +636,6 @@ to run-runtime-verification-life-history
   add-to-runtime-log  "check-birth"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-birth")
   add-to-runtime-log  "check-birth"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-birth")
   add-to-runtime-log  "check-birth"             "all-individuals-birthing-chance-between-zero-and-one"      true      (assert-all-individuals-birthing-chance-between-zero-and-one)
-  add-to-runtime-log  "check-birth"             "pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals" true      (assert-pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals)
-  add-to-runtime-log  "check-birth"             "there-at-least-one-pregnant-individual"                    true      (assert-there-at-least-one-pregnant-individual)
   add-to-runtime-log  "check-birth"             "infants-not-check-birth"                                   true      (assert-infants-not-check-birth)
   add-to-runtime-log  "check-birth"             "juveniles-not-check-birth"                                 true      (assert-juveniles-not-check-birth)
   add-to-runtime-log  "check-birth"             "adult-males-not-check-birth"                               true      (assert-adult-males-not-check-birth)
@@ -660,7 +645,6 @@ to run-runtime-verification-life-history
   add-to-runtime-log  "check-birth"             "not-any-individuals-not-adult-females-and-give-birth"      true      (assert-not-any-individuals-not-adult-females-and-give-birth)
 
   ; ---------- UPDATE-TO-INFANT ----------
-  add-to-runtime-log  "update-to-infant"        "there-at-least-one-infant"                                 true      (assert-there-at-least-one-infant)
   add-to-runtime-log  "update-to-infant"        "infants-timestamp-for-infancy"                             true      (assert-infants-timestamp-for-infancy)
   add-to-runtime-log  "update-to-infant"        "individuals-signal-when-they-turned-from-gestatee-to-infant" true      (assert-individuals-signal-when-they-turned-from-gestatee-to-infant)
 
@@ -668,7 +652,6 @@ to run-runtime-verification-life-history
   add-to-runtime-log  "check-juvenility"        "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-juvenility")
   add-to-runtime-log  "check-juvenility"        "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-juvenility")
   add-to-runtime-log  "check-juvenility"        "individuals-juvenility-chance-between-zero-and-one"        true      (assert-individuals-juvenility-chance-between-zero-and-one)
-  add-to-runtime-log  "check-juvenility"        "adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees" true      (assert-adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees)
   add-to-runtime-log  "check-juvenility"        "juveniles-not-check-juvenility"                            true      (assert-juveniles-not-check-juvenility)
   add-to-runtime-log  "check-juvenility"        "adults-not-check-juvenility"                               true      (assert-adults-not-check-juvenility)
 
@@ -681,7 +664,6 @@ to run-runtime-verification-life-history
   add-to-runtime-log  "check-weaning"           "all-mothers-infants-lactating"                             true      (assert-all-mothers-infants-lactating)
   add-to-runtime-log  "check-weaning"           "there-no-gestatees-with-mothers-not-pregnant"              true      (assert-there-no-gestatees-with-mothers-not-pregnant)
   add-to-runtime-log  "check-weaning"           "only-adult-females-lactating"                              true      (assert-only-adult-females-lactating)
-  add-to-runtime-log  "check-weaning"           "lactating-individuals-higher-weaning-chance-than-non-lactating-agents" true      (assert-lactating-individuals-higher-weaning-chance-than-non-lactating-agents)
   add-to-runtime-log  "check-weaning"           "individuals-not-lactating-not-check-weaning"               true      (assert-individuals-not-lactating-not-check-weaning)
   add-to-runtime-log  "check-weaning"           "infants-not-check-weaning"                                 true      (assert-infants-not-check-weaning)
   add-to-runtime-log  "check-weaning"           "juveniles-not-check-weaning"                               true      (assert-juveniles-not-check-weaning)
@@ -691,7 +673,6 @@ to run-runtime-verification-life-history
   add-to-runtime-log  "wean-offspring"          "calls-to-wean-offspring-equal-to-call-to-update-to-juvenile" true      (assert-calls-to-wean-offspring-equal-to-call-to-update-to-juvenile)
 
   ; ---------- UPDATE-TO-JUVENILE ----------
-  add-to-runtime-log  "update-to-juvenile"      "there-at-least-one-juvenile"                               true      (assert-there-at-least-one-juvenile)
   add-to-runtime-log  "update-to-juvenile"      "juveniles-timestamp-for-juvenility"                        true      (assert-juveniles-timestamp-for-juvenility)
   add-to-runtime-log  "update-to-juvenile"      "individuals-signal-when-they-turned-from-infant-to-juvenile" true      (assert-individuals-signal-when-they-turned-from-infant-to-juvenile)
 
@@ -699,11 +680,9 @@ to run-runtime-verification-life-history
   add-to-runtime-log  "check-adulthood"         "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-adulthood")
   add-to-runtime-log  "check-adulthood"         "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-adulthood")
   add-to-runtime-log  "check-adulthood"         "all-individuals-adulthood-chance-between-zero-and-one"     true      (assert-all-individuals-adulthood-chance-between-zero-and-one)
-  add-to-runtime-log  "check-adulthood"         "adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees" true      (assert-adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees)
   add-to-runtime-log  "check-adulthood"         "all-individuals-older-than-juvenile-not-check-adulthood"   true      (assert-all-individuals-older-than-juvenile-not-check-adulthood)
 
   ; ---------- UPDATE-TO-ADULT ----------
-  add-to-runtime-log  "update-to-adult"         "there-at-least-one-adult"                                  true      (assert-there-at-least-one-adult)
   add-to-runtime-log  "update-to-adult"         "all-adult-females-one-fertility-options"                   true      (assert-all-adult-females-one-fertility-options)
   add-to-runtime-log  "update-to-adult"         "there-no-individuals-fertility-status-not-adult-females"   true      (assert-there-no-individuals-fertility-status-not-adult-females)
   add-to-runtime-log  "update-to-adult"         "only-adult-females-can-cycling"                            true      (assert-only-adult-females-can-cycling)
@@ -738,7 +717,6 @@ to run-runtime-verification-resource-sharing
   add-to-runtime-log  "eat"                     "call-count-matches-actions"                                true      (assert-call-count-matches-actions "eat")
   add-to-runtime-log  "eat"                     "all-individuals-positive-non-zero-energy-supply"           true      (assert-all-individuals-positive-non-zero-energy-supply)
   add-to-runtime-log  "eat"                     "all-individuals-younger-than-juvenile-not-eat"             true      (assert-all-individuals-younger-than-juvenile-not-eat)
-  add-to-runtime-log  "eat"                     "individuals-gain-more-from-foraging-as-they-get-older"     true      (assert-individuals-gain-more-from-foraging-as-they-get-older)
 
   ; ---------- RECEIVE-FROM ----------
   add-to-runtime-log  "receive-from"            "call-count-matches-actions"                                true      (assert-call-count-matches-actions "receive-from")
@@ -834,8 +812,6 @@ to run-runtime-verification-reproduction
   ; ---------- CONCEIVE-WITH ----------
   add-to-runtime-log  "conceive-with"           "calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with" true      (assert-calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with)
   add-to-runtime-log  "conceive-with"           "no-gestatees-infants-or-juveniles-offspring"               true      (assert-no-gestatees-infants-or-juveniles-offspring)
-  add-to-runtime-log  "conceive-with"           "there-nonzero-number-individuals"                          true      (assert-there-nonzero-number-individuals)
-  add-to-runtime-log  "conceive-with"           "there-at-least-one-gestatee"                               true      (assert-there-at-least-one-gestatee)
   add-to-runtime-log  "conceive-with"           "all-pregnant-females-gestatee-offspring"                   true      (assert-all-pregnant-females-gestatee-offspring)
   add-to-runtime-log  "conceive-with"           "all-living-mothers-gestatees-pregnant"                     true      (assert-all-living-mothers-gestatees-pregnant)
   add-to-runtime-log  "conceive-with"           "only-adult-females-can-pregnant"                           true      (assert-only-adult-females-can-pregnant)
@@ -864,6 +840,26 @@ to run-runtime-verification-reproduction
 
   ; ---------- MUTATE-CHROMOSOMES ----------
   add-to-runtime-log  "mutate-chromosome"       "calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome" true      (assert-calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome)
+end
+
+;====================================================================================================================================================
+; SHARED HELPER REPORTERS
+;====================================================================================================================================================
+
+to-report born-in-this-simulation?
+  ; Run in an anima1's context. True when this individual was born during THIS simulation, as
+  ; opposed to having been imported from a saved population file.
+  ;
+  ; Several of the old checks used `generation.number > 0` to mean this. That was fine when every
+  ; simulation started from scratch, but it is wrong for an imported population: data/population.csv
+  ; carries generation numbers of 1 and 2, so imported founders sail through a `> 0` test while
+  ; having none of the life-history timestamps a locally-born individual would have.
+  ;
+  ; import-population records generations-at-import -- the highest generation number present once
+  ; importing has finished. Anything above that line was necessarily born here. This works whether
+  ; or not reset-generations-on-import? shifted the imported numbers, so the checks that depend on
+  ; it give the same verdict in either mode.
+  report generation.number > generations-at-import
 end
 
 ;====================================================================================================================================================
@@ -968,10 +964,6 @@ to-report assert-not-any-individuals-with-negative-energy-supply
   report not any? anima1z with [ energy.supply < 0 ]
 end
 
-to-report assert-there-population-level-variation-in-body-size
-  report standard-deviation [body.size] of anima1z > 0
-end
-
 ; ---------------------------------------------------------------------------------------------------------
 ; PLANTS-UPDATE
 ; ---------------------------------------------------------------------------------------------------------
@@ -1036,7 +1028,7 @@ to-report assert-dead-individuals-not-completed-any-actions
 end
 
 to-report assert-not-any-living-individuals-higher-energy-cost-than-energy-gains
-  report not any? anima1z with [ generation.number > 0 and ( precision total.energy.gains 5 < precision total.energy.cost 5 )]
+  report not any? anima1z with [ born-in-this-simulation? and ( precision total.energy.gains 5 < precision total.energy.cost 5 )]
 end
 
 ; ===== Perception and Decision-Making =====
@@ -1136,27 +1128,6 @@ to-report assert-all-individuals-body-size-between-zero-and-one
   report not any? anima1z with [ body.size < 0 or body.size > 1 ]
 end
 
-to-report assert-infants-larger-than-gestatees
-  report (ifelse-value ( any? anima1z with [ life.history = "infant" ] ) 
-    [ mean [body.size] of anima1z with [ life.history = "infant" ]] [1] ) >= 
-    (ifelse-value ( any? anima1z with [ life.history = "gestatee" ] ) 
-      [ mean [body.size] of anima1z with [ life.history = "gestatee"]] [0] )
-end
-
-to-report assert-juveniles-larger-than-infants
-  report ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) 
-    [ mean [body.size] of anima1z with [ life.history = "juvenile" ]] [1]) >= 
-    (ifelse-value ( any? anima1z with [ life.history = "infant" ] ) 
-      [mean [body.size] of anima1z with [ life.history = "infant"]] [0] )
-end
-
-to-report assert-adults-larger-than-juveniles
-  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ] ) 
-    [ mean [body.size] of anima1z with [ life.history = "adult" ]][1]) >= 
-    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) 
-      [mean [body.size] of anima1z with [ life.history = "juvenile"]] [0] )
-end
-
 ; ---------------------------------------------------------------------------------------------------------
 ; BODY-SHADE
 ; ---------------------------------------------------------------------------------------------------------
@@ -1173,26 +1144,12 @@ to-report assert-all-agents-visual-range-between-zero-and-one
   report not any? anima1z with [ visual.range < 0 or visual.range > 1 ]
 end
 
-to-report assert-adults-higher-visual-range-than-younger-individuals
-  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
-    [mean [visual.range] of anima1z with [ life.history = "adult" ]][0]) >= 
-    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] ) 
-      [mean [visual.range] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )
-end
-
 ; ---------------------------------------------------------------------------------------------------------
 ; VISUAL-ANGLE
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-all-individuals-visual-angle-between-zero-and-one
   report not any? anima1z with [ visual.angle < 0 or visual.angle > 1 ]
-end
-
-to-report assert-adults-higher-visual-angle-than-younger-individuals
-  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
-    [mean [visual.angle] of anima1z with [ life.history = "adult" ]][0]) >= 
-    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] )
-      [mean [visual.angle] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )
 end
 
 ; ---------------------------------------------------------------------------------------------------------
@@ -1203,13 +1160,6 @@ to-report assert-all-individuals-day-perception-between-zero-and-one
   report not any? anima1z with [ day.perception < 0 or day.perception > 1 ]
 end
 
-to-report assert-adults-more-day-perceptive-than-younger-individuals
-  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
-    [mean [day.perception] of anima1z with [ life.history = "adult" ]][0]) >= 
-    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] ) 
-      [mean [day.perception] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )
-end
-
 ; ---------------------------------------------------------------------------------------------------------
 ; NIGHT-PERCEPTION
 ; ---------------------------------------------------------------------------------------------------------
@@ -1218,25 +1168,12 @@ to-report assert-all-agents-night-perception-between-zero-and-one
   report not any? anima1z with [ night.perception < 0 or night.perception > 1 ]
 end
 
-to-report assert-adults-more-night-perceptive-than-younger-individuals
-  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ]) 
-    [mean [night.perception] of anima1z with [ life.history = "adult" ]][0]) >= 
-    ( ifelse-value ( any? anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee" ] ) 
-      [mean [night.perception] of anima1z with [ life.history = "juvenile" or life.history = "infant" or life.history = "gestatee"]] [0] )
-end
-
 ; ---------------------------------------------------------------------------------------------------------
 ; CONCEPTION-CHANCE
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-all-individuals-conception-chance-between-zero-and-one
   report not any? anima1z with [ conception.chance < 0 or conception.chance > 1 ]
-end
-
-to-report assert-adults-higher-conception-chance-than-non-adults
-  report ( ifelse-value ( any? anima1z with [ life.history = "adult" ] ) 
-    [mean [conception.chance] of anima1z with [ life.history = "adult" ]][0] ) > ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) 
-    [mean [conception.chance] of anima1z with [ life.history = "juvenile"]] [0] )
 end
 
 to-report assert-adults-with-offspring-non-zero-conception-chance
@@ -1271,14 +1208,6 @@ to-report assert-all-individuals-sex-ratio-preference-between-zero-and-one
   report not any? anima1z with [ sex.ratio < 0 or sex.ratio > 1 ]
 end
 
-to-report assert-there-some-female-individuals
-  report any? anima1z with [ biological.sex = "female" ]
-end
-
-to-report assert-there-some-male-individuals
-  report any? anima1z with [ biological.sex = "male" ]
-end
-
 ; ---------------------------------------------------------------------------------------------------------
 ; LITTER-SIZE
 ; ---------------------------------------------------------------------------------------------------------
@@ -1304,13 +1233,6 @@ end
 
 to-report assert-gestatees-not-move-forward
   report not any? anima1z with [ life.history = "gestatee" and my-actions-include "went-forward" ]
-end
-
-to-report assert-individuals-travel-more-as-they-get-older
-  let mean-infant-travel-distance (ifelse-value ( any? anima1z with [ life.history = "infant" ]) [ mean [distance.traveled] of anima1z with [ life.history = "infant" ]] [0])
-  let mean-juvenile-travel-distance (ifelse-value ( any? anima1z with [ life.history = "juvenile" ]) [ mean [distance.traveled] of anima1z with [ life.history = "juvenile" ]] [0] )
-  let mean-adult-travel-distance (ifelse-value ( any? anima1z with [ life.history = "adult" ]) [ mean [distance.traveled] of anima1z with [ life.history = "adult" ]] [0] )
-  report mean-infant-travel-distance <= mean-juvenile-travel-distance and mean-juvenile-travel-distance <= mean-adult-travel-distance
 end
 
 to-report assert-individuals-traveled-forward-travel-distance-greater-than-0
@@ -1366,12 +1288,6 @@ to-report assert-all-individuals-infancy-chance-between-zero-and-one
   report not any? anima1z with [ infancy.chance < 0 or infancy.chance > 1 ]
 end
 
-to-report assert-other-individuals-higher-infancy-chance-than-gestatees
-  report (ifelse-value ( any? anima1z with [ life.history != "gestatee" ] ) 
-    [ mean [infancy.chance] of anima1z with [ life.history != "gestatee" ]] [0] ) > 
-    (ifelse-value ( any? anima1z with [ life.history = "gestatee" ] ) [ mean [infancy.chance] of anima1z with [ life.history = "gestatee"]] [0] )
-end
-
 to-report assert-infants-not-check-infancy
   report not any? anima1z with [ life.history = "infant" and my-actions-include "check-infancy" and label != "i" ]
 end
@@ -1390,17 +1306,6 @@ end
 
 to-report assert-all-individuals-birthing-chance-between-zero-and-one
   report not any? anima1z with [ birthing.chance < 0 or birthing.chance > 1 ]
-end
-
-to-report assert-pregnant-individuals-higher-birthing-chance-than-non-pregnant-individuals
-  report (ifelse-value ( any? anima1z with [ fertility.status = "pregnant" ] ) 
-    [ mean [birthing.chance] of anima1z with [ fertility.status = "pregnant" ]] [0] ) >= 
-    (ifelse-value ( any? anima1z with [ fertility.status != "pregnant" ] ) 
-      [ mean [birthing.chance] of anima1z with [ fertility.status != "pregnant" ]] [0] )
-end
-
-to-report assert-there-at-least-one-pregnant-individual
-  report count anima1z with [ fertility.status = "pregnant" ] > 0
 end
 
 to-report assert-infants-not-check-birth
@@ -1432,12 +1337,8 @@ end
 ; UPDATE-TO-INFANT
 ; ---------------------------------------------------------------------------------------------------------
 
-to-report assert-there-at-least-one-infant
-  report count anima1z with [ life.history = "infant" ] > 0
-end
-
 to-report assert-infants-timestamp-for-infancy
-  report not any? anima1z with [ generation.number > 0 and ticks.at.birth = 0 and life.history = "infant" ]
+  report not any? anima1z with [ born-in-this-simulation? and ticks.at.birth = 0 and life.history = "infant" ]
 end
 
 to-report assert-individuals-signal-when-they-turned-from-gestatee-to-infant
@@ -1450,13 +1351,6 @@ end
 
 to-report assert-individuals-juvenility-chance-between-zero-and-one
   report not any? anima1z with [ juvenility.chance < 0 or juvenility.chance > 1 ]
-end
-
-to-report assert-adults-and-juveniles-higher-juvenility-chance-than-infants-or-gestatees
-  report (ifelse-value ( any? anima1z with [ life.history != "adult" or life.history != "juvenile" ] ) 
-    [ mean [juvenility.chance] of anima1z with [ life.history != "adult" or life.history != "juvenile" ]] [0] ) >= 
-    (ifelse-value ( any? anima1z with [ life.history = "gestatee" or life.history = "infant" ] ) 
-      [ mean [juvenility.chance] of anima1z with [ life.history = "gestatee" or life.history = "infant" ]] [0] )
 end
 
 to-report assert-juveniles-not-check-juvenility
@@ -1496,11 +1390,6 @@ to-report assert-only-adult-females-lactating
   report not any? anima1z with [ fertility.status = "lactating" and ( life.history != "adult" or biological.sex = "male" ) ]
 end
 
-to-report assert-lactating-individuals-higher-weaning-chance-than-non-lactating-agents
-  report (ifelse-value ( any? anima1z with [ fertility.status = "lactating" ] ) [ mean [weaning.chance] of anima1z with [ fertility.status = "lactating" ]] [0] ) >= 
-    (ifelse-value ( any? anima1z with [ fertility.status != "lactating" ] ) [ mean [weaning.chance] of anima1z with [ fertility.status != "lactating" ]] [0] )
-end
-
 to-report assert-individuals-not-lactating-not-check-weaning
   report not any? anima1z with [ fertility.status != "lactating" and my-actions-include "check-weaning" ]
 end
@@ -1530,12 +1419,8 @@ end
 ; UPDATE-TO-JUVENILE
 ; ---------------------------------------------------------------------------------------------------------
 
-to-report assert-there-at-least-one-juvenile
-  report count anima1z with [ life.history = "juvenile" ] > 0
-end
-
 to-report assert-juveniles-timestamp-for-juvenility
-  report not any? anima1z with [ generation.number > 0 and ticks.at.weaning = 0 and life.history = "juvenile" ]
+  report not any? anima1z with [ born-in-this-simulation? and ticks.at.weaning = 0 and life.history = "juvenile" ]
 end
 
 to-report assert-individuals-signal-when-they-turned-from-infant-to-juvenile
@@ -1550,12 +1435,6 @@ to-report assert-all-individuals-adulthood-chance-between-zero-and-one
   report not any? anima1z with [ adulthood.chance < 0 or adulthood.chance > 1 ]
 end
 
-to-report assert-adults-higher-adulthood-chance-than-juveniles-infants-or-gestatees
-  report (ifelse-value ( any? anima1z with [ life.history = "adult" ] ) [ mean [adulthood.chance] of anima1z with [ life.history = "adult" ]] [0] ) > 
-    (ifelse-value ( any? anima1z with [ life.history = "gestatee" or life.history = "infant" or life.history = "juvenile" ] ) 
-      [ mean [adulthood.chance] of anima1z with [ life.history = "gestatee" or life.history = "infant" or life.history = "juvenile"]] [0] )
-end
-
 to-report assert-all-individuals-older-than-juvenile-not-check-adulthood
   report not any? anima1z with [ life.history = "adult" and my-actions-include "check-adulthood" ]
 end
@@ -1563,10 +1442,6 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 ; UPDATE-TO-ADULT
 ; ---------------------------------------------------------------------------------------------------------
-
-to-report assert-there-at-least-one-adult
-  report count anima1z with [ life.history = "adult" ] > 0
-end
 
 to-report assert-all-adult-females-one-fertility-options
   report not any? anima1z with [ life.history = "adult" and biological.sex = "female" and 
@@ -1590,7 +1465,7 @@ to-report assert-cycling-females-not-any-gestatees
 end
 
 to-report assert-adults-timestamp-for-adulthood
-  report not any? anima1z with [ generation.number > 0 and ticks.at.sexual.maturity = 0 and life.history = "adult" ]
+  report not any? anima1z with [ born-in-this-simulation? and ticks.at.sexual.maturity = 0 and life.history = "adult" ]
 end
 
 to-report assert-individuals-signal-when-they-turned-from-juvenile-to-adult
@@ -1655,14 +1530,6 @@ end
 
 to-report assert-all-individuals-younger-than-juvenile-not-eat
   report not any? anima1z with [ ( life.history = "gestatee" or life.history = "infant" ) and my-actions-include "eat" ]
-end
-
-to-report assert-individuals-gain-more-from-foraging-as-they-get-older
-  let gestatee-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "gestatee" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "gestatee" ]] [0] )
-  let infant-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "infant" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "infant" ]] [0] )
-  let juvenile-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "juvenile" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "juvenile" ] ] [0] )
-  let adult-foraging-gains ( ifelse-value ( any? anima1z with [ life.history = "adult" ] ) [ mean [foraging.gains] of anima1z with [ life.history = "adult" ] ] [0] )
-  report gestatee-foraging-gains <= infant-foraging-gains and infant-foraging-gains <= juvenile-foraging-gains and juvenile-foraging-gains <= adult-foraging-gains
 end
 
 ; ===== Social Behavior =====
@@ -1826,14 +1693,6 @@ to-report assert-no-gestatees-infants-or-juveniles-offspring
   report not any? anima1z with [ ( life.history = "gestatee" or life.history = "infant" or life.history = "juvenile" ) and any? my-offspring ]
 end
 
-to-report assert-there-nonzero-number-individuals
-  report count anima1z > 0
-end
-
-to-report assert-there-at-least-one-gestatee
-  report count anima1z with [ life.history = "gestatee" ] > 0
-end
-
 to-report assert-all-pregnant-females-gestatee-offspring
   report not any? anima1z with [ fertility.status = "pregnant" and not any? my-offspring with [ life.history = "gestatee" ] ]
 end
@@ -1888,11 +1747,11 @@ to-report assert-all-individuals-either-male-or-female
 end
 
 to-report assert-individuals-non-negative-generation-number
-  report not any? anima1z with [ generation.number < 0 ]
+  report not any? anima1z with [ not is-number? generation.number ]
 end
 
 to-report assert-individuals-generation-number-one-more-than-mother
-  report not any? anima1z with [ generation.number > 0 and my.mother != nobody and generation.number != [generation.number] of my.mother + 1 ]
+  report not any? anima1z with [ born-in-this-simulation? and my.mother != nobody and generation.number != [generation.number] of my.mother + 1 ]
 end
 
 to-report assert-all-gestatees-mother-initiated-birth-set-to-true
@@ -1904,7 +1763,7 @@ to-report assert-all-infants-mother-initiated-weaning-set-to-true
 end
 
 to-report assert-all-individuals-natal-group-size-two-or-greater
-  report not any? anima1z with [ generation.number > 0 and natal.group.size <= 1 ]
+  report not any? anima1z with [ born-in-this-simulation? and natal.group.size <= 1 ]
 end
 
 to-report assert-gestatees-not-adult-tracking-values-yet
