@@ -47,7 +47,20 @@
 ; append to, plus a code-location string used for debugging (set at the top of every run-...
 ; procedure, same as GenoScope). All three are new globals added to B3GET.nlogox's
 ; `globals [ ... ]` block, initialized alongside `verification-results` in setup (see the
-; companion diff to that file). Nothing else in B3GET.nlogox changed.
+; companion diff to that file).
+;
+; B3GET.nlogox also gained one new anima1s-own variable, born.in.simulation. It is true for any
+; individual created by initialize-from-parents and forced false for any individual read out of a
+; population file. Six checks rely on it, because they only make sense for individuals that were
+; actually born here -- an imported founder has no ticks.at.birth, no natal.group.size and no
+; accumulated energy history, so judging it by those is meaningless.
+;
+; The obvious-looking shortcut, `generation.number > 0`, does NOT work and was the original bug
+; here: generation.number is a depth counter that descendants climb by one each generation, so
+; any threshold on it eventually misclassifies somebody. A population file carrying generation
+; numbers 0-2 produces offspring that land right back on the threshold. Provenance needs its own
+; field. generation.number is now left exactly as imported, so it keeps meaning true lineage
+; depth across runs.
 ;
 ; THINGS THAT DID NOT CARRY OVER, AND WHY:
 ;   - run-test-file / the CSV-driven test harness: GenoScope uses this to set up its own
@@ -843,26 +856,6 @@ to run-runtime-verification-reproduction
 end
 
 ;====================================================================================================================================================
-; SHARED HELPER REPORTERS
-;====================================================================================================================================================
-
-to-report born-in-this-simulation?
-  ; Run in an anima1's context. True when this individual was born during THIS simulation, as
-  ; opposed to having been imported from a saved population file.
-  ;
-  ; Several of the old checks used `generation.number > 0` to mean this. That was fine when every
-  ; simulation started from scratch, but it is wrong for an imported population: data/population.csv
-  ; carries generation numbers of 1 and 2, so imported founders sail through a `> 0` test while
-  ; having none of the life-history timestamps a locally-born individual would have.
-  ;
-  ; import-population records generations-at-import -- the highest generation number present once
-  ; importing has finished. Anything above that line was necessarily born here. This works whether
-  ; or not reset-generations-on-import? shifted the imported numbers, so the checks that depend on
-  ; it give the same verdict in either mode.
-  report generation.number > generations-at-import
-end
-
-;====================================================================================================================================================
 ; ASSERTION SUBROUTINES: Generic (parameterized, used across many subroutines)
 ;====================================================================================================================================================
 ; About a third of B3GET's old checks were the same two checks repeated for each subroutine:
@@ -1028,7 +1021,7 @@ to-report assert-dead-individuals-not-completed-any-actions
 end
 
 to-report assert-not-any-living-individuals-higher-energy-cost-than-energy-gains
-  report not any? anima1z with [ born-in-this-simulation? and ( precision total.energy.gains 5 < precision total.energy.cost 5 )]
+  report not any? anima1z with [ born.in.simulation and ( precision total.energy.gains 5 < precision total.energy.cost 5 )]
 end
 
 ; ===== Perception and Decision-Making =====
@@ -1338,7 +1331,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-infants-timestamp-for-infancy
-  report not any? anima1z with [ born-in-this-simulation? and ticks.at.birth = 0 and life.history = "infant" ]
+  report not any? anima1z with [ born.in.simulation and ticks.at.birth = 0 and life.history = "infant" ]
 end
 
 to-report assert-individuals-signal-when-they-turned-from-gestatee-to-infant
@@ -1420,7 +1413,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-juveniles-timestamp-for-juvenility
-  report not any? anima1z with [ born-in-this-simulation? and ticks.at.weaning = 0 and life.history = "juvenile" ]
+  report not any? anima1z with [ born.in.simulation and ticks.at.weaning = 0 and life.history = "juvenile" ]
 end
 
 to-report assert-individuals-signal-when-they-turned-from-infant-to-juvenile
@@ -1465,7 +1458,7 @@ to-report assert-cycling-females-not-any-gestatees
 end
 
 to-report assert-adults-timestamp-for-adulthood
-  report not any? anima1z with [ born-in-this-simulation? and ticks.at.sexual.maturity = 0 and life.history = "adult" ]
+  report not any? anima1z with [ born.in.simulation and ticks.at.sexual.maturity = 0 and life.history = "adult" ]
 end
 
 to-report assert-individuals-signal-when-they-turned-from-juvenile-to-adult
@@ -1747,11 +1740,11 @@ to-report assert-all-individuals-either-male-or-female
 end
 
 to-report assert-individuals-non-negative-generation-number
-  report not any? anima1z with [ not is-number? generation.number ]
+  report not any? anima1z with [ generation.number < 0 ]
 end
 
 to-report assert-individuals-generation-number-one-more-than-mother
-  report not any? anima1z with [ born-in-this-simulation? and my.mother != nobody and generation.number != [generation.number] of my.mother + 1 ]
+  report not any? anima1z with [ born.in.simulation and my.mother != nobody and generation.number != [generation.number] of my.mother + 1 ]
 end
 
 to-report assert-all-gestatees-mother-initiated-birth-set-to-true
@@ -1763,7 +1756,7 @@ to-report assert-all-infants-mother-initiated-weaning-set-to-true
 end
 
 to-report assert-all-individuals-natal-group-size-two-or-greater
-  report not any? anima1z with [ born-in-this-simulation? and natal.group.size <= 1 ]
+  report not any? anima1z with [ born.in.simulation and natal.group.size <= 1 ]
 end
 
 to-report assert-gestatees-not-adult-tracking-values-yet
