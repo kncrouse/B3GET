@@ -33,14 +33,18 @@
 ; from B3GET's old verification code below, plus new ones adapted from GenoScope's own
 ; assert-... library wherever a workable equivalent exists in B3GET today).
 ;
-; This file has two parts:
+; MIGRATION COMPLETE. v1.2.0's verification tape reporter and all 247 of its checks have been
+; removed. 221 were confirmed equivalent to their originals before deletion by
+; docs/check-verification-equivalence.py -- 214 textually identical after normalization, 7
+; differing only by a documented deliberate change -- and 26 were retired by decision, each with
+; its reason in docs/verification-coverage-manifest.json. docs/verification-migration.md is the
+; full record, and both gates there still run against the manifest.
 ;
-;   1. NEW VERIFICATION SUITE (below) -- GenoScope's framework + B3GET's checks.
-;
-;   2. ORIGINAL B3GET VERIFICATION CODE (bottom of file, unchanged) -- kept exactly as it was so
-;      nothing is lost and nothing that currently calls `generate-verification-tape` (see
-;      interface.nls and results.nls) breaks. Kristy: once you've confirmed that a given old
-;      check has a working equivalent above, you can delete that old check one at a time.
+; The four things that called the old reporter now call this suite instead: interface.nls's
+; `dynamic-verification` button prints the per-subroutine summary, and results.nls's
+; `record-verification` runs the runtime checks inside the profiler window that mechanism already
+; opens, then writes both the long-format log and a wide-format dynamic-verification.csv that
+; matches v1.2.0's layout.
 ;
 ; GLOBAL VARIABLES: like GenoScope, this suite keeps its results in global list variables
 ; (setup-verification-log, runtime-verification-log) that add-to-setup-log / add-to-runtime-log
@@ -114,6 +118,10 @@
 ;   run-and-print-verification-over-one-tick    -- advances one tick, measures call counts too
 ;   run-and-export-setup-verification           -- as above, but writes CSV instead of printing
 ;   run-and-export-runtime-verification
+;
+; Those two OVERWRITE their CSV. For periodic recording during a run, results.nls uses
+; append-runtime-verification-log (long format) and append-dynamic-verification-csv (v1.2.0's
+; wide format), which append instead.
 ;
 ; Each run-and-... entry point clears the relevant log first, so repeat runs don't accumulate
 ; duplicate rows in the summary.
@@ -445,6 +453,54 @@ end
 
 to export-setup-verification-log
   export-verification-log setup-verification-log "setup"
+end
+
+to append-runtime-verification-log
+  ; Appends the current runtime log to runtime-verification-log.csv, writing the column header
+  ; only when the file is first created.
+  ;
+  ; This is NOT export-runtime-verification-log. That one uses csv:to-file, which OVERWRITES --
+  ; right for a one-off run from the Command Center, wrong for results.nls's periodic recording,
+  ; which needs each recording appended to the same file the way v1.2.0 did it.
+  let file-path ( word path-to-experiment "runtime-verification-log.csv" )
+  let write-header? ( not file-exists? file-path )
+  file-open file-path
+  if ( write-header? ) [
+    file-print csv:to-string ( list (list "date-and-time" "model-version" "simulation-id" "ticks"
+      "subroutine" "assertion" "result" "expected" "actual") ) ]
+  foreach runtime-verification-log [ row -> file-print csv:to-string ( list row ) ]
+  file-close
+end
+
+to append-dynamic-verification-csv
+  ; Compatibility writer. Reproduces v1.2.0's WIDE dynamic-verification.csv from the new runtime
+  ; log -- one column per assertion, three label rows written once, then one row of results per
+  ; recording -- so anything downstream that reads that file keeps working.
+  ;
+  ; Two unavoidable differences from v1.2.0, both benign:
+  ;  - its second row held each assertion's hand-maintained revision date ("2021-06-06" and
+  ;    friends). The new suite doesn't track those, so that row is written blank.
+  ;  - a call-count check that couldn't be measured used to record `false`, because profiler:calls
+  ;    returned 0 and 0 didn't equal N. It now records "skipped", which is the honest value.
+  let file-path ( word path-to-experiment "dynamic-verification.csv" )
+  let blanks ( list "" "" "" "" )
+
+  if ( not file-exists? file-path and simulation-id != 0 ) [
+    file-open file-path
+    file-print csv:to-string ( list ( sentence
+      ( list "date-and-time" "model-version" "simulation-id" "ticks" )
+      map [ row -> item 5 row ] runtime-verification-log ) )       ; assertion names
+    file-print csv:to-string ( list ( sentence blanks
+      map [ row -> "" ] runtime-verification-log ) )               ; was: revision dates
+    file-print csv:to-string ( list ( sentence blanks
+      map [ row -> item 4 row ] runtime-verification-log ) )       ; subroutine names
+    file-close ]
+
+  file-open file-path
+  file-print csv:to-string ( list ( sentence
+    ( list date-and-time model-version simulation-id ticks )
+    map [ row -> item 8 row ] runtime-verification-log ) )         ; measured values
+  file-close
 end
 
 to export-verification-log [ my-log log-type ]
@@ -1818,84 +1874,26 @@ end
 
 ; =================================================================================================================== ;
 ;
-; ORIGINAL B3GET VERIFICATION CODE
+;====================================================================================================================================================
+; SHARED HELPERS USED BY THE ASSERTIONS
+;====================================================================================================================================================
 ;
-; Preserved unchanged below. `generate-verification-tape` is still called from interface.nls and
-; results.nls, so it has to keep working exactly as before -- nothing below this line has been
-; modified. Once you've confirmed (by testing the new suite above) that a given old check has
-; been faithfully ported, delete that old check here. Once everything below is gone, this whole
-; block -- down to the closing marker -- can be deleted, along with this comment.
+; These six reporters came from B3GET v1.2.0's verification code and are the only part of it that
+; outlived the migration -- the assertions above depend on them, and `anima1z` is used by
+; interface.nls as well. They are unchanged.
 ;
-; =================================================================================================================== ;
-
-; =================================================================================================================== ;
-; © 2026 Regents of the University of Minnesota. All rights reserved.
+; Everything else that was preserved below this point -- the old verification tape reporter and its
+; 247 checks -- is gone as of the migration's final commit. All 221 active checks were confirmed
+; equivalent to their originals by docs/check-verification-equivalence.py before deletion (214
+; textually identical, 7 differing only by a documented deliberate change); the other 26 were
+; retired by decision, each with its reason recorded in docs/verification-coverage-manifest.json.
+; docs/verification-migration.md is the full record.
 ;
-; This program is shared under the terms and conditions of the GNU General Public License 2.0, License.
-; Further details about the GNU GPL 2.0 license are available in the license.txt file.
-; =================================================================================================================== ;
-
-; =================================================================================================================== ;
-;                                                                 
-;  dP     dP  88888888b  888888ba  dP  88888888b dP  a88888b.  .d888888  d888888P dP  .88888.  888888ba  
-;  88     88  88         88    `8b 88  88        88 d8'   `88 d8'    88     88    88 d8'   `8b 88    `8b 
-;  88    .8P a88aaaa    a88aaaa8P' 88 a88aaaa    88 88        88aaaaa88a    88    88 88     88 88     88 
-;  88    d8'  88         88   `8b. 88  88        88 88        88     88     88    88 88     88 88     88 
-;  88  .d8P   88         88     88 88  88        88 Y8.   .88 88     88     88    88 Y8.   .8P 88     88 
-;  888888'    88888888P  dP     dP dP  dP        dP  Y88888P' 88     88     dP    dP  `8888P'  dP     dP 
-;                                                                                                      
-;
-; This extension contains all functions related to verifying B3GET's code during simulations.    
-;
-; © 2022 K N Crouse  
-; =================================================================================================================== ;
-;
-; GENERATE RECORD OF MOST RECENT DYNAMIC VERIFICATION ASSESSMENT
-;
-; Generates a "tape" of all verification measurements. This subroutine requires profiler to be running or 
-; it may not return accurate results. It also assumes that a simulation is currently operating. During 
-; the assessment, this subroutine performs a series of assertion checks to determine if a condition is met 
-; in the current state. These assurtions are assumed to be true in the program. The external file looks 
-; something like this where each row respresents a tape:
-;
-; DATE-AND-TIME  MODEL-VERSION  SIMULATION-ID  TICKS    ASSERTION_1     ASSERTION_2     ASSERTION_3   ....
-;  - - - - -      - - - - - -    - - - - - -    - -    subroutine_1    subroutine_2    subroutine_3    ....
-;  - - - - -      - - - - - -    - - - - - -    - -     2021-01-01      2021-01-01      2021-01-01    ....
-; date-and-time  model-version  simulation-id  ticks   true / false    true / false    true / false   ....
-; date-and-time  model-version  simulation-id  ticks   true / false    true / false    true / false   ....
-; date-and-time  model-version  simulation-id  ticks   true / false    true / false    true / false   ....
-; date-and-time  model-version  simulation-id  ticks   true / false    true / false    true / false   ....
-;
-; Each assertion is a statement that is either true or false about the current state of the simulation.
-; The expectation is that the assertion is true because these assertions represent explicit assumptions
-; made about the structure and behavior of the program. For each assertion, the program determines
-; whether or not it is true for the current simulation state and records that assesment to an external
-; file. These assertions are listed below and grouped by the associated subroutine. The assertion is 
-; written out in English and in code to faciliate maintenance and transparency of these assertions.
-;
-; ENTRY: There is a simulation currently in operation and there are anima1s present.
-;
-; EXIT: Reports the summary information about the recent dynamic verification assessment.
-;
-; ------------------------------------------------------------------------------------------------------------------- ;   
-
-to-report generate-verification-tape
-
-  let header (list "date-and-time" "model-version" "simulation-id" "ticks" )
-  let verification (list "" "" "" "" )
-  let function (list "" "" "" "" )
-  let boolean (list date-and-time model-version simulation-id ticks ) 
-  
-;  set header lput "No individuals can see beyond the maximum visual range?" header 
-;  set verification lput "2022-09-15" verification 
-;  set function lput "go" function
-;  set boolean lput ( not any? anima1z with [ ( max [distance myself] of my.environment ) > visual.range ]) boolean
-  
-  set verification-results ( sentence verification-results boolean )
-  
-  report (list header verification function boolean )
-
-end
+; One v1.2.0 check was never live -- "No individuals can see beyond the maximum visual range?" was
+; commented out in the source, so it was never ported and is not counted anywhere. If you want it,
+; it needs writing from scratch; `max [distance myself] of my.environment` errors on an empty
+; environment, which is probably why it was switched off.
+;====================================================================================================================================================
 
 ; ------------------------------------------------------------------------------------------------------------------- ;   
 ; DETERMINE IF ACTIONS INCLUDE SPECIFIED TYPE
