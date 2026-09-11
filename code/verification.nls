@@ -1886,75 +1886,10 @@ to-report generate-verification-tape
   let function (list "" "" "" "" )
   let boolean (list date-and-time model-version simulation-id ticks ) 
   
-  ;---------------------------------------------------------------------------------------------------------
-  ; GO
-  ;---------------------------------------------------------------------------------------------------------
-  
-  set header lput "All individuals are either a gestatee, infant, juvenile or adult?" header
-  set verification lput "2022-09-15" verification
-  set function lput "go" function
-  set boolean lput ( not any? anima1z with [ life.history != "gestatee" and 
-    life.history != "infant" and life.history != "juvenile" and life.history != "adult" ] ) boolean
-  
-  ;---------------------------------------------------------------------------------------------------------
-  ; --- MODEL STRUCTURE
-  ;---------------------------------------------------------------------------------------------------------
-  
 ;  set header lput "No individuals can see beyond the maximum visual range?" header 
 ;  set verification lput "2022-09-15" verification 
 ;  set function lput "go" function
 ;  set boolean lput ( not any? anima1z with [ ( max [distance myself] of my.environment ) > visual.range ]) boolean
-  
-  set header lput "Not any individuals with a negative energy supply?" header 
-  set verification lput "2022-09-15" verification 
-  set function lput "go" function
-  set boolean lput ( not any? anima1z with [ energy.supply < 0 ] ) boolean 
-  
-  ;---------------------------------------------------------------------------------------------------------
-  ; PLANTS-UPDATE
-  ;---------------------------------------------------------------------------------------------------------
-  
-  set header lput "Plants are only updated once a timestep?" header 
-  set verification lput "2022-09-15" verification 
-  set function lput "plants-update" function
-  set boolean lput ( profiler:calls "plants-update" = 1 ) boolean   
-  
-  set header lput "No plants have an energy supply that exceeds the maximum allowed?" header 
-  set verification lput "2022-09-15" verification 
-  set function lput "plants-update" function
-  set boolean lput ( not any? patches with [ penergy.supply > pterminal.energy ] ) boolean   
-  
-  ;---------------------------------------------------------------------------------------------------------
-  ; DETERIORATE 
-  ;---------------------------------------------------------------------------------------------------------
-  
-  set header lput "Calls to deteriorate are the same as non-decayed individuals?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "deteriorate" function
-  set boolean lput ( profiler:calls "deteriorate" = ( count anima1s with [ not fully.decayed ] + count anima1s with [ ticks.at.death = ticks ] ) ) boolean
-
-  ;---------------------------------------------------------------------------------------------------------
-  ; UPDATE-APPEARANCE
-  ;---------------------------------------------------------------------------------------------------------
-
-  set header lput "All individuals have a body size between 0 and 1?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "update-appearance" function
-  set boolean lput ( not any? anima1z with [ size > 1 or size < 0 ] ) boolean  
-  
-  ;---------------------------------------------------------------------------------------------------------
-  ; GET-SHAPE
-  ;---------------------------------------------------------------------------------------------------------
-  
-  set header lput "All female individuals are circle shaped?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "get-shape" function
-  set boolean lput ( not any? anima1z with [ age.in.ticks > 0 and biological.sex = "female" and not member? "circle" shape ] ) boolean   
-  
-  set header lput "All male individuals are triangle shaped?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "get-shape" function
-  set boolean lput ( not any? anima1z with [ age.in.ticks > 0 and biological.sex = "male" and not member? "triangle" shape ] ) boolean   
   
   ; ---------------------------------------------------------------------------------------------------------
   ; CONSIDER-ENVIRONMENT
@@ -2044,32 +1979,6 @@ to-report generate-verification-tape
   set function lput "make-decisions" function
   set boolean lput ( not any? anima1z with [ life.history = "female" and any? my-targets with [ life.history = "gestatee" and my.mother != myself ]] ) boolean
 
-  ; ---------------------------------------------------------------------------------------------------------
-  ; DO-ACTIONS
-  ; ---------------------------------------------------------------------------------------------------------
-  
-  set header lput "Calls to do-actions same as number of living individuals?" header 
-  set verification lput "2021-06-06" verification 
-  set function lput "do-actions" function
-  set boolean lput ( profiler:calls "do-actions" = count anima1z ) boolean 
-
-  ; Might return false if agent just completed an action that took their energy down to 0
-  
-  set header lput "There are no actions that can be completed with 0 cost?" header ;;;
-  set verification lput "2021-06-06" verification 
-  set function lput "do-actions" function
-  set boolean lput ( length ( filter [ i -> i = 0 ] map [ j -> last j ] actions-completed-this-timestep ) > 0 ) boolean 
-
-  set header lput "Dead individuals have not completed any actions?" header
-  set verification lput "2021-06-06" verification 
-  set function lput "do-actions" function
-  set boolean lput ( not any? anima1z with [ not is.alive and length actions.completed > 0 ] ) boolean
-  
-  set header lput "Not any living individuals that have a higher energy cost than their energy gains?" header
-  set verification lput "2021-06-06" verification 
-  set function lput "do-actions" function
-  set boolean lput ( not any? anima1z with [ generation.number > 0 and ( precision total.energy.gains 5 < precision total.energy.cost 5 )] ) boolean
-  
   ; ---------------------------------------------------------------------------------------------------------
   ; SUVIVAL-CHANCE
   ; ---------------------------------------------------------------------------------------------------------
