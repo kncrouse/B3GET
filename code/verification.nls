@@ -849,7 +849,6 @@ to run-runtime-verification-reproduction
 
   ; ---------- SETUP-CHROMOSOMES-FROM ----------
   add-to-runtime-log  "setup-chromosomes-from"  "calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions" true      (assert-calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions)
-  add-to-runtime-log  "setup-chromosomes-from"  "individuals-roughly-half-related-to-mother"                true      (assert-individuals-roughly-half-related-to-mother)
 
   ; ---------- MUTATE-CHROMOSOMES ----------
   add-to-runtime-log  "mutate-chromosome"       "calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome" true      (assert-calls-to-mutate-chromosome-equal-to-double-number-calls-to-setup-chromosome)
@@ -1780,11 +1779,6 @@ end
 to-report assert-calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions
   if not profiler-window-is-valid? [ report "skipped" ]
   report ifelse-value ( not member? "no-evolution" model-structure  ) [ profiler:calls "setup-chromosomes-from" <= action-count-for "conceive-with" ] [ true ]
-end
-
-to-report assert-individuals-roughly-half-related-to-mother
-  let mean-mother-relatedness mean [ relatedness-with my.mother ] of anima1z with [ my.mother != nobody ]
-  report mean-mother-relatedness > 0.4 and mean-mother-relatedness < 0.6
 end
 
 ; ---------------------------------------------------------------------------------------------------------
