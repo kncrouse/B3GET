@@ -1713,22 +1713,33 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
 to-report check-distance [ target ]
+  if ( member? "aspatial" model-structure )                    ; If current simulation is "aspatial" then
+  [ report true ]                                              ; distance to target is always within bounds.
+
+  if ( target = nobody )                                       ; If there is no target then distance to
+  [ report false ]                                             ; target is not within bounds.
+                                                               ;
+                                                               ; THIS TEST MUST COME FIRST. It used to sit
+                                                               ; below target-radius, so [size] of nobody
+                                                               ; was evaluated before it and threw, making
+                                                               ; this branch unreachable. do-actions wraps
+                                                               ; every interaction in carefully, so the
+                                                               ; throw would have been swallowed and the
+                                                               ; animal would have silently lost the rest
+                                                               ; of its actions for the timestep, with one
+                                                               ; line in the Command Center and no other
+                                                               ; trace. Nothing produces a nobody target
+                                                               ; today, so behaviour is unchanged.
+
   let target-radius ifelse-value ( is-patch? target )          ; The radius of the target
   [ 0.5 ]                                                      ; is 1/2 if target is a plant
   [[size] of target / 2 ]                                      ; and half its size if target is an anima1.
 
   let my-radius ( size / 2 )                                   ; The radius of the caller is half its size.
 
-  report ( ifelse-value
-    ( member? "aspatial" model-structure )                     ; If current simulation is "aspatial" then
-    [ true ]                                                   ; distance to target is always within bounds.
-
-    ( target = nobody )                                        ; If there is no target then distance
-    [ false ]                                                  ; to target is not within bounds.
-
-    [ distance target < target-radius + my-radius ])           ; In all other cases, the distance to
-                                                               ; target is within bounds if it is less
-                                                               ; than the sum of caller and target radii.
+  report distance target < target-radius + my-radius           ; In all other cases, the distance to target
+                                                               ; is within bounds if it is less than the
+                                                               ; sum of caller and target radii.
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;

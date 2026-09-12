@@ -175,11 +175,18 @@ end
 
 to regression-test
   ; Short: every test file, one seed, 20 ticks each, checked on tick 1 and every 5th afterwards.
+  ;
+  ; THIS IS A SMOKE TEST, NOT EVIDENCE. Thirteen of the subroutines Guide Table S10 says these files
+  ; exercise never fire in 20 ticks -- a male walking a grid to reach another male, a mother weaning
+  ; an offspring, these take time -- so every check attached to them passes VACUOUSLY here. Those
+  ; rows are logged with the verdict NOT-EXERCISED rather than PASS, and are a gate only in
+  ; regression-test-long. Use this button to see that nothing broke; use the long one as evidence.
   run-verification-suite "regression-test" ( list 1 ) 20 5
 end
 
 to regression-test-long
-  ; Thorough: three seeds, 300 ticks, checked on tick 1 and every 10th.
+  ; Thorough: three seeds, 300 ticks, checked on tick 1 and every 10th. Long enough that the Table
+  ; S10 situations arise, so here a documented subroutine that never fired IS a failure.
   run-verification-suite "regression-test-long" ( list 1 2 3 ) 300 10
 end
 
@@ -221,7 +228,10 @@ to run-verification-suite [ run-name seed-list ticks-per-file verify-every ]
     foreach verification-test-files [ this-test-file ->
 
       let file-name item 0 this-test-file
+      ; The Table S10 exercised rows are a gate only in a run long enough for those situations to
+      ; arise. Below that they are recorded as NOT-EXERCISED: reported, never counted as a pass.
       let file-rows run-test-file file-name this-seed ticks-per-file verify-every
+        ( ticks-per-file >= 200 )
 
       let seconds-used timer                                   ; setup-parameters resets the timer
       let final-tick ""
@@ -230,7 +240,7 @@ to run-verification-suite [ run-name seed-list ticks-per-file verify-every ]
       let errors filter [ r -> item 8 r = "test-file-runs-without-error" ] file-rows
       let file-status ifelse-value ( empty? errors ) [ "OK" ] [ "ERROR" ]
       let error-text ifelse-value ( empty? errors ) [ "" ] [ item 11 first errors ]
-      let checks-measured length filter [ r -> item 9 r != "SKIP" ] file-rows
+      let checks-measured length filter [ r -> not member? ( item 9 r ) [ "SKIP" "NOT-EXERCISED" ] ] file-rows
       let checks-failed length filter [ r -> item 9 r = "FAIL" ] file-rows
 
       set file-reports lput ( list this-seed file-name file-status error-text checks-measured
@@ -264,7 +274,7 @@ to run-verification-suite [ run-name seed-list ticks-per-file verify-every ]
 
 end
 
-to-report run-test-file [ file-name seed-value ticks-per-file verify-every ]
+to-report run-test-file [ file-name seed-value ticks-per-file verify-every exercised-is-a-gate ]
   ; GenoScope's run-test-file: set the system, set up from its files, run the generic setup checks
   ; and the checks that belong to that file alone, then run the simulation with the runtime checks.
   ;
@@ -308,7 +318,7 @@ to-report run-test-file [ file-name seed-value ticks-per-file verify-every ]
 
     foreach ( system-documented-subroutines file-name ) [ this-subroutine ->
       set rows lput ( verification-exercised-row seed-value file-name this-subroutine
-        ( member? this-subroutine exercised ) ) rows ]
+        ( member? this-subroutine exercised ) exercised-is-a-gate ) rows ]
   ] [
     set rows lput ( verification-error-row seed-value file-name error-message ) rows
   ]
@@ -583,11 +593,18 @@ to-report verification-error-row [ seed-value file-name error-text ]
     "run-test-file" "test-file-runs-without-error" "FAIL" true error-text file-name )
 end
 
-to-report verification-exercised-row [ seed-value file-name subroutine-name was-exercised ]
+to-report verification-exercised-row [ seed-value file-name subroutine-name was-exercised is-a-gate ]
   ; One row per subroutine the Guide says this file exercises: did the run actually call it?
+  ;
+  ; A subroutine that never fired is a FAILURE only in a run long enough for the situation it needs
+  ; to have arisen. In a 20-tick regression-test it is not -- but it is emphatically not a PASS
+  ; either, because every check attached to that subroutine passed with nothing in front of it.
+  ; Those rows carry their own verdict, NOT-EXERCISED, counted like SKIP: always reported, never
+  ; counted as evidence in either direction.
   report ( list seed-value file-name "runtime" date-and-time model-version simulation-id ticks
     subroutine-name "exercised-as-documented-in-table-s10"
-    ( ifelse-value ( was-exercised ) [ "PASS" ] [ "FAIL" ] ) true was-exercised file-name )
+    ( ifelse-value ( was-exercised ) [ "PASS" ] ( is-a-gate ) [ "FAIL" ] [ "NOT-EXERCISED" ] )
+    true was-exercised file-name )
 end
 
 ;====================================================================================================================================================
@@ -658,7 +675,7 @@ end
 to print-suite-summary [ run-name seed-list ticks-per-file verify-every file-reports all-rows total-seconds log-file ]
 
   let failed-rows filter [ r -> item 9 r = "FAIL" ] all-rows
-  let measured-rows filter [ r -> item 9 r != "SKIP" ] all-rows
+  let measured-rows filter [ r -> not member? ( item 9 r ) [ "SKIP" "NOT-EXERCISED" ] ] all-rows
   let skipped-count length filter [ r -> item 9 r = "SKIP" ] all-rows
   let error-count length filter [ f -> item 2 f = "ERROR" ] file-reports
   let failing-checks remove-duplicates map [ r -> ( list item 7 r item 8 r ) ] failed-rows
@@ -698,6 +715,18 @@ to print-suite-summary [ run-name seed-list ticks-per-file verify-every file-rep
       output-print ( word "        reproduce: regression-reproduce \"" item 1 earliest "\" " item 0 earliest " " item 6 earliest )
       output-print ( word "        BYTE: " verification-byte-verdict baseline item 0 k item 1 k )
     ]
+    output-print ""
+  ]
+
+  let not-exercised-rows filter [ r -> item 9 r = "NOT-EXERCISED" ] all-rows
+  if ( not empty? not-exercised-rows ) [
+    output-print "  ---------- documented subroutines that never fired ----------"
+    output-print ( word "  " length not-exercised-rows " Table S10 subroutine(s) were never called in this run, so EVERY CHECK" )
+    output-print "  ATTACHED TO THEM PASSED VACUOUSLY. This run is a smoke test, not evidence for them."
+    output-print "  Run regression-test-long, where these are a gate, before reading them as coverage."
+    let not-exercised-pairs remove-duplicates map [ r -> ( list item 1 r item 7 r ) ] not-exercised-rows
+    foreach not-exercised-pairs [ k ->
+      output-print ( word "  not exercised  " item 0 k " : " item 1 k ) ]
     output-print ""
   ]
 
@@ -985,6 +1014,8 @@ to run-system-setup-verification
   ; rather than silently skipped.
   set code-location "run-system-setup-verification"
   if ( not is-string? verification-system or verification-system = "" ) [ stop ]
+  add-to-setup-log verification-system "label-turtles-match-the-input-file"
+  ( system-expected-label-turtles verification-system ) ( count turtles with [ breed = turtles ] )
   ifelse ( member? verification-system verification-systems ) [
     carefully [
       run ( word "run-setup-verification-" verification-system )
@@ -996,6 +1027,18 @@ end
 
 to-report verification-systems
   report [ "chimpanzees" "geladas" "hamadryas" "olives" "attack-pattern" "dine-and-dash" "hide-and-seek" "life-history-channel" "musical-pairs" "night-and-day" "popularity-context" "speed-mating" "square-dance" "supply-and-demand" ]
+end
+
+to-report system-expected-label-turtles [ system-name ]
+  ; The plain `breed = turtles` rows each input file imports on purpose, as on-screen labels.
+  ; Counted from the input files on 2026-09-12; every other file expects none. This is what turns
+  ; the breed check's blind spot into a real expectation -- if a file gains or loses a label, or if
+  ; anything else in the model starts creating turtles of its own, this count moves and says so.
+  report ( ifelse-value
+    ( system-name = "night-and-day" ) [ 15 ]
+    ( system-name = "speed-mating" ) [ 19 ]
+    ( system-name = "square-dance" ) [ 16 ]
+    [ 0 ] )
 end
 
 to-report system-documented-subroutines [ system-name ]
@@ -1877,6 +1920,7 @@ to run-runtime-verification-main
   add-to-runtime-log  "conceive-with"           "mothers-and-their-offspring-agree-on-the-link"             nobody    (assert-mothers-disagreeing-with-their-offspring)
   add-to-runtime-log  "conceive-with"           "relatedness-with-self-is-total"                            true      (assert-relatedness-with-self-is-one)
   add-to-runtime-log  "conceive-with"           "a-newly-pregnant-female-has-a-conception-record"           nobody    (assert-pregnant-females-without-a-conception-record)
+  add-to-runtime-log  "conceive-with"           "newborns-are-in-their-just-hatched-state"                  nobody    (assert-newborns-not-in-their-just-hatched-state)
 
   ; ---------- INITIALIZE-FROM-PARENTS ----------
   add-to-runtime-log  "initialize-from-parents" "calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions" true      (assert-calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions)
@@ -2094,7 +2138,12 @@ to-report assert-all-individuals-within-world-boundaries
 end
 
 to-report assert-all-labels-are-valid
-  report all? turtles [ is-string? label or label = "" ]
+  ; anima1s carry the life-history letter the model writes, always a string. The imported label
+  ; turtles carry whatever their input file gives them, and in speed-mating that is a NUMBER -- a
+  ; perfectly valid NetLogo label, and the reason this check failed in speed-mating and nowhere
+  ; else. Same cause as the breed check above.
+  report all? anima1s [ is-string? label or label = "" ] and
+  all? turtles with [ breed != anima1s ] [ is-string? label or is-number? label or label = "" ]
 end
 
 to-report assert-model-version-is-a-non-empty-string
@@ -2424,7 +2473,8 @@ end
 
 to-report assert-calls-to-deteriorate-same-as-non-decayed-individuals
   if not profiler-window-is-valid? [ report "skipped" ]
-  report profiler:calls "deteriorate" = ( count anima1s with [ not fully.decayed ] + count anima1s with [ ticks.at.death = ticks ] )
+  ; Animals born this timestep are left out: hatch runs after animals-update called deteriorate.
+  report profiler:calls "deteriorate" = ( count anima1s with [ not fully.decayed and not my-born-this-timestep ] + count anima1s with [ ticks.at.death = ticks ] )
 end
 
 to-report assert-deterioration-rate-is-negative
@@ -2437,7 +2487,8 @@ to-report assert-living-animals-whose-survival-chance-left-the-open-unit-interva
   ; deteriorate runs get-updated-value on EVERY living animal's survival.chance every timestep, so
   ; every living animal's survival.chance has passed through it and must be strictly inside zero and
   ; one. A value of exactly zero or one means something wrote it without going through deteriorate.
-  report min-one-of anima1z with [ survival.chance <= 0 or survival.chance >= 1 ] [ who ]
+  ; A newborn's survival.chance is exactly 1 until the next timestep's deteriorate reaches it.
+  report min-one-of settled-anima1z with [ survival.chance <= 0 or survival.chance >= 1 ] [ who ]
 end
 
 
@@ -2507,14 +2558,14 @@ end
 to-report assert-animals-whose-size-does-not-match-their-body-size
   ; update-appearance runs for every animal every timestep and sets size to body.size. Animals that
   ; ran body-size afterwards are left out -- their displayed size is legitimately one timestep behind.
-  report min-one-of anima1z with [ my-has-well-formed-appearance-inputs and
+  report min-one-of settled-anima1z with [ my-has-well-formed-appearance-inputs and
     not last-actions-include "body-size" and precision size 6 != precision body.size 6 ] [ who ]
 end
 
 to-report assert-animals-whose-color-does-not-match-their-shade-and-group
   ; update-appearance derives color from group.identity and body.shade by exactly this formula.
   ; Animals that changed shade or group after it ran are left out for the same reason as above.
-  report min-one-of anima1z with [ my-has-well-formed-appearance-inputs and
+  report min-one-of settled-anima1z with [ my-has-well-formed-appearance-inputs and
     not last-actions-include "body-shade" and
     not last-actions-include "joined-group" and not last-actions-include "left-group" and
     color != round ( wrap-color group.identity + 5 - ( 10 ^ body.shade ) ) ] [ who ]
@@ -2541,7 +2592,7 @@ to-report assert-animals-whose-shape-disagrees-with-their-signals
   ;
   ; This is the edge night-and-day was built to make visible (Guide Table S10, section 7.2), checked
   ; here without a person watching the display.
-  report min-one-of anima1z with [ my-has-well-formed-appearance-inputs and
+  report min-one-of settled-anima1z with [ my-has-well-formed-appearance-inputs and
     not last-actions-include "yellow-signal" and not last-actions-include "red-signal" and
     not last-actions-include "blue-signal" and my-shape-letters != my-signal-letters ] [ who ]
 end
@@ -2594,16 +2645,20 @@ to-report assert-environments-with-a-non-agent
 end
 
 to-report assert-gestatees-can-always-see-living-mothers
-  report min-one-of anima1z with [ life.history = "gestatee" and my.mother != nobody and [is.alive] of my.mother = true and not member? my.mother my.environment ] [ who ]
+  report min-one-of settled-anima1z with [ life.history = "gestatee" and my.mother != nobody and [is.alive] of my.mother = true and not member? my.mother my.environment ] [ who ]
 end
 
 to-report assert-individual-calls-to-consider-environment-same-number-as-living-individuals
   if not profiler-window-is-valid? [ report "skipped" ]
-  report profiler:calls "consider-environment" = count anima1z
+  ; Newborns are left out: hatch runs after consider-environment has gone past.
+  report profiler:calls "consider-environment" = count settled-anima1z
 end
 
 to-report assert-individuals-alive-can-see-carried-offpsring
-  report min-one-of anima1z with [ is.alive and any? my-offspring with [ member? self [carried.items] of myself and not member? self [my.environment] of myself ] ] [ who ]
+  ; The offender this check returns is the MOTHER, whose own age is fine -- so the guard goes on the
+  ; OFFSPRING, not on the outer agentset: she built my.environment before hatch put the newborn in
+  ; her carried.items. This is the one of the ten that a guard on the outer set would not have fixed.
+  report min-one-of anima1z with [ is.alive and any? my-offspring with [ not my-born-this-timestep and member? self [carried.items] of myself and not member? self [my.environment] of myself ] ] [ who ]
 end
 
 to-report assert-not-any-fully-decayed-individuals-in-someones-my-environment
@@ -2631,7 +2686,14 @@ to-report assert-there-no-duplicates-in-my-environment
 end
 
 to-report assert-there-not-any-individuals-not-anima1s
-  report min-one-of turtles with [ breed != anima1s ] [ who ]
+  ; anima1s and helpers are the model's own breeds. A plain `breed = turtles` row is an on-screen
+  ; LABEL, which night-and-day, speed-mating and square-dance import on purpose -- they are the
+  ; labels the Guide's own descriptions of those files refer to. They are expected, not intruders.
+  ; Anything of any other breed is something nothing in the model or the input files creates.
+  ;
+  ; This leaves the check structural rather than quantitative, so the count it used to imply is now
+  ; made properly by label-turtles-match-the-input-file in the setup suite.
+  report min-one-of turtles with [ breed != anima1s and breed != helpers and breed != turtles ] [ who ]
 end
 
 
@@ -2712,7 +2774,8 @@ to-report assert-dead-individuals-not-any-decision-vectors
 end
 
 to-report assert-every-individuals-alive-decision-vectors
-  report min-one-of anima1z with [ decision.vectors = [] or decision.vectors = 0 ] [ who ]
+  ; Newborns have none: hatch runs after make-decisions.
+  report min-one-of settled-anima1z with [ decision.vectors = [] or decision.vectors = 0 ] [ who ]
 end
 
 to-report assert-gestatees-not-target-non-maternal-others
@@ -2742,7 +2805,8 @@ end
 
 to-report assert-calls-to-actions-same-as-number-living-individuals
   if not profiler-window-is-valid? [ report "skipped" ]
-  report profiler:calls "do-actions" = count anima1z
+  ; Newborns are left out: do-actions asks a snapshot taken before hatch added them.
+  report profiler:calls "do-actions" = count settled-anima1z
 end
 
 to-report assert-dead-individuals-not-completed-any-actions
@@ -3607,6 +3671,24 @@ to-report assert-calls-to-conceive-with-less-than-or-equal-to-calls-to-mate-with
   report profiler:calls "conceive-with" <= profiler:calls "mate-with"
 end
 
+to-report assert-newborns-not-in-their-just-hatched-state
+  ; The positive form of the my-born-this-timestep guard. hatch-anima1s runs inside conceive-with
+  ; inside do-actions, after animals-update, consider-environment and make-decisions have gone past,
+  ; so an animal born during the checked timestep MUST still be untouched by all three: a gestatee,
+  ; with no environment, no decisions and no completed actions, held in its mother's carried.items.
+  ;
+  ; Without this, ten checks would simply skip newborns and the state would go unexamined. With it,
+  ; the skip is paired with an assertion about exactly what is being skipped -- and if hatch ever
+  ; moves earlier in the timestep, this check fails instead of the ten silently starting to lie.
+  report min-one-of newborn-anima1z with [
+    life.history != "gestatee" or
+    my.environment != [] or
+    decision.vectors != [] or
+    actions.completed != [] or
+    my.mother = nobody or
+    not member? self [carried.items] of my.mother ] [ who ]
+end
+
 to-report assert-gestatees-not-conceive-with
   report min-one-of anima1z with [ life.history = "gestatee" and my-actions-include "conceive-with" ] [ who ]
 end
@@ -4346,4 +4428,35 @@ end
 
 to-report anima1z 
   report anima1s with [ is.alive ]
+end
+
+to-report my-born-this-timestep
+  ; True for an animal hatched during the timestep now being checked.
+  ;
+  ; WHY THIS EXISTS. hatch-anima1s runs inside conceive-with inside do-actions -- AFTER
+  ; animals-update, consider-environment and make-decisions have already gone past for that
+  ; timestep. So at the end of a timestep a newborn sits there with an un-deteriorated
+  ; survival.chance, an appearance update-appearance never gave it, an empty my.environment and no
+  ; decision.vectors. All of that is correct. Ten state checks read it as a fault, and four of the
+  ; BYTE failure rates carried since the migration were nothing but the rate at which a birth lands
+  ; in a recorded timestep.
+  ;
+  ; WHY NOT A BARE age.in.ticks > 0. Every imported animal in every test file has age.in.ticks 0 at
+  ; setup -- checked against all sixteen input files on 2026-09-12 -- so a bare age guard would
+  ; switch the setup checks off entirely. born.in.simulation is false for every imported animal, so
+  ; pairing the two makes this safe to use in setup checks and runtime checks alike.
+  report born.in.simulation and age.in.ticks = 0
+end
+
+to-report settled-anima1z
+  ; Living animals that have lived through a whole timestep: the agentset the state checks mean when
+  ; they say "every living animal".
+  report anima1s with [ is.alive and not my-born-this-timestep ]
+end
+
+to-report newborn-anima1z
+  ; The complement -- living animals hatched during this timestep. Asserted positively by
+  ; assert-newborns-not-in-their-just-hatched-state, so the state settled-anima1z skips is not a
+  ; blind spot but a checked one.
+  report anima1s with [ is.alive and my-born-this-timestep ]
 end
