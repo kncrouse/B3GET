@@ -853,6 +853,7 @@ to run-verification-unit-tests
   add-to-setup-log    "get-updated-value"       "zero-update-leaves-the-value-alone"                        true      (assert-get-updated-value-is-neutral-at-zero)
   add-to-setup-log    "sta2us-codon-exists"     "accepts-a-real-action-codon"                               true      (assert-sta2us-codon-exists-accepts-real-codon)
   add-to-setup-log    "sta2us-codon-exists"     "rejects-a-nonsense-codon"                                  true      (assert-sta2us-codon-exists-rejects-nonsense)
+  add-to-setup-log    "sta2us-codon-exists"     "accepts-a-misspelled-action-as-a-status-codon"             true      (assert-sta2us-codon-exists-accepts-a-misspelled-action)
   add-to-setup-log    "gat3s-codon-exists"      "accepts-a-real-action-codon"                               true      (assert-gat3s-codon-exists-accepts-real-codon)
   add-to-setup-log    "gat3s-codon-exists"      "rejects-a-nonsense-codon"                                  true      (assert-gat3s-codon-exists-rejects-nonsense)
 
@@ -903,9 +904,9 @@ to run-setup-verification-main
   add-to-setup-log    "setup-parameters"        "every-parameter-holds-a-usable-value"                      []        (assert-parameters-left-at-an-unusable-value)
 
   ; ---------- the reporters other subroutines lean on, exercised against the imported population ----------
+  add-to-setup-log    "relatedness-with"        "identity-chromosomes-are-the-ten-loci-it-reads"            nobody    (assert-animals-whose-identity-chromosomes-are-not-ten-loci)
   add-to-setup-log    "relatedness-with"        "an-animal-is-wholly-related-to-itself"                     true      (assert-relatedness-with-self-is-one)
   add-to-setup-log    "relatedness-with"        "relatedness-to-another-is-a-proportion"                    nobody    (assert-animals-whose-relatedness-with-another-leaves-zero-and-one)
-  add-to-setup-log    "relatedness-with"        "identity-chromosomes-are-the-ten-loci-it-reads"            nobody    (assert-animals-whose-identity-chromosomes-are-not-ten-loci)
   add-to-setup-log    "check-distance"          "an-animal-is-within-reach-of-itself"                       true      (assert-check-distance-true-for-self)
   add-to-setup-log    "check-distance"          "nothing-is-within-reach-of-nobody"                         true      (assert-check-distance-false-for-nobody)
   add-to-setup-log    "my-offspring"            "every-animal-comes-back-out-of-its-mothers-offspring"      nobody    (assert-animals-missing-from-their-mothers-offspring)
@@ -2127,9 +2128,13 @@ to-report assert-animals-whose-relatedness-with-another-leaves-zero-and-one
   ; proportion. Every kin-based cost aid and harm file away is a bucket chosen by this number, and
   ; nothing downstream re-checks it. Measured against one fixed partner, which is enough to catch a
   ; reporter that has stopped returning a proportion at all.
-  if ( count anima1s < 2 ) [ report nobody ]
-  let partner first sort anima1s
-  report min-one-of anima1s with [ self != partner and
+  ; Only animals whose identity chromosomes are the ten loci relatedness-with walks are compared:
+  ; it indexes those ten without checking, so a shorter chromosome throws rather than answers. The
+  ; check logged just above this one is what reports that case.
+  let whole-chromosomes anima1s with [ length identity.I = 10 and length identity.II = 10 ]
+  if ( count whole-chromosomes < 2 ) [ report nobody ]
+  let partner first sort whole-chromosomes
+  report min-one-of whole-chromosomes with [ self != partner and
     ( relatedness-with partner < 0 or relatedness-with partner > 1 ) ] [ who ]
 end
 
@@ -2142,11 +2147,20 @@ to-report assert-check-distance-true-for-self
 end
 
 to-report assert-check-distance-false-for-nobody
-  ; A decision whose target has died reaches check-distance as nobody, and must be refused rather
-  ; than throwing or silently passing. "aspatial" runs answer true to everything by design.
+  ; check-distance has a ( target = nobody ) [ false ] branch, so a decision whose target is gone is
+  ; meant to be refused. THAT BRANCH IS UNREACHABLE. target-radius is computed first, and for a
+  ; non-patch target it evaluates [size] of target -- which throws on nobody before the nobody
+  ; branch is ever reached. move-toward guards its own target against nobody, so the authors
+  ; expected nobody targets to arrive.
+  ;
+  ; Caught here rather than allowed to abort the run: this reports the error as the measured value,
+  ; so the check fails and names the problem instead of taking the whole test file down with it.
+  ; "aspatial" runs answer true to everything by design.
   if ( not any? anima1s ) [ report "skipped" ]
   if ( member? "aspatial" model-structure ) [ report "skipped" ]
-  report not [ check-distance nobody ] of ( first sort anima1s )
+  let answer "ERROR: check-distance throws on a nobody target instead of reporting false"
+  carefully [ set answer not [ check-distance nobody ] of ( first sort anima1s ) ] [ ]
+  report answer
 end
 
 to-report assert-animals-missing-from-their-mothers-offspring
@@ -2163,7 +2177,8 @@ to-report assert-animals-whose-appearance-is-not-what-update-appearance-would-bu
   ; this timestep: nothing has touched their state since update-appearance ran, so all three must
   ; still be exactly what it built. Animals in their first timestep are left out -- a newborn is
   ; hatched during do-actions, after update-appearance has already gone by.
-  report min-one-of anima1s with [ age.in.ticks > 0 and empty? actions.completed and
+  report min-one-of anima1s with [ my-has-well-formed-appearance-inputs and
+    age.in.ticks > 0 and empty? actions.completed and
     ( precision size 6 != precision body.size 6 or
       color != round ( wrap-color group.identity + 5 - ( 10 ^ body.shade ) ) or
       shape != get-shape ) ] [ who ]
@@ -2452,14 +2467,15 @@ end
 to-report assert-animals-whose-size-does-not-match-their-body-size
   ; update-appearance runs for every animal every timestep and sets size to body.size. Animals that
   ; ran body-size afterwards are left out -- their displayed size is legitimately one timestep behind.
-  report min-one-of anima1z with [ not last-actions-include "body-size" and
-    precision size 6 != precision body.size 6 ] [ who ]
+  report min-one-of anima1z with [ my-has-well-formed-appearance-inputs and
+    not last-actions-include "body-size" and precision size 6 != precision body.size 6 ] [ who ]
 end
 
 to-report assert-animals-whose-color-does-not-match-their-shade-and-group
   ; update-appearance derives color from group.identity and body.shade by exactly this formula.
   ; Animals that changed shade or group after it ran are left out for the same reason as above.
-  report min-one-of anima1z with [ not last-actions-include "body-shade" and
+  report min-one-of anima1z with [ my-has-well-formed-appearance-inputs and
+    not last-actions-include "body-shade" and
     not last-actions-include "joined-group" and not last-actions-include "left-group" and
     color != round ( wrap-color group.identity + 5 - ( 10 ^ body.shade ) ) ] [ who ]
 end
@@ -2485,7 +2501,7 @@ to-report assert-animals-whose-shape-disagrees-with-their-signals
   ;
   ; This is the edge night-and-day was built to make visible (Guide Table S10, section 7.2), checked
   ; here without a person watching the display.
-  report min-one-of anima1z with [
+  report min-one-of anima1z with [ my-has-well-formed-appearance-inputs and
     not last-actions-include "yellow-signal" and not last-actions-include "red-signal" and
     not last-actions-include "blue-signal" and my-shape-letters != my-signal-letters ] [ who ]
 end
@@ -3765,7 +3781,21 @@ to-report assert-sta2us-codon-exists-accepts-real-codon
 end
 
 to-report assert-sta2us-codon-exists-rejects-nonsense
-  report not sta2us-codon-exists "this-is-not-a-codon"
+  ; The codon has to be built from characters that are in NEITHER list. "this-is-not-a-codon" was
+  ; the wrong test: every character in it is in status-code-list, so it is a perfectly legal status
+  ; codon. See assert-sta2us-codon-exists-accepts-a-misspelled-action below for what that means.
+  report not sta2us-codon-exists "???"
+end
+
+to-report assert-sta2us-codon-exists-accepts-a-misspelled-action
+  ; A CHARACTERIZATION TEST -- it passes, and what it documents is a hazard.
+  ;
+  ; sta2us-codon-exists accepts a codon if it is a known action OR if every one of its characters
+  ; appears in status-code-list. status-code-list is a-z, 0-9 and a handful of symbols, so any
+  ; lowercase word passes. A misspelled action codon -- "survival-chanc" -- is therefore not
+  ; rejected at import; it is silently kept as a status codon and never performs anything.
+  ; Nothing downstream can tell the difference between that and a deliberate status codon.
+  report sta2us-codon-exists "survival-chanc"
 end
 
 to-report assert-first-string-is-part-of-last-accepts-a-contained-string
@@ -4200,6 +4230,16 @@ to-report my-flag-for [ on-action ]
     ( on-action = "is-hidden" ) [ hidden? ]
     ( on-action = "is-resting" ) [ is.resting ]
     [ "unknown" ] )
+end
+
+to-report my-has-well-formed-appearance-inputs
+  ; get-shape and update-appearance's colour formula branch on these. A column that imported as the
+  ; wrong type would throw inside them, so the appearance checks skip such an animal and leave it to
+  ; every-true-false-column-became-a-boolean and traits-within-zero-and-one to report by name.
+  report is-boolean? yellow.signal and is-boolean? red.signal and is-boolean? blue.signal and
+  is-boolean? is.resting and is-boolean? is.alive and is-number? body.size and
+  is-number? body.shade and is-number? group.identity and is-number? visual.range and
+  is-number? visual.angle and is-number? day.perception and is-number? night.perception
 end
 
 to-report my-signal-letters
