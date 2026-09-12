@@ -900,6 +900,7 @@ to run-setup-verification-main
   add-to-setup-log    "setup"                   "population-exists-after-setup"                             true      (assert-population-exists-after-setup)
   add-to-setup-log    "setup"                   "all-individuals-within-world-boundaries"                   nobody    (assert-all-individuals-within-world-boundaries)
   add-to-setup-log    "setup"                   "all-labels-are-valid"                                      true      (assert-all-labels-are-valid)
+  add-to-setup-log    "setup-parameters"        "every-parameter-holds-a-usable-value"                      []        (assert-parameters-left-at-an-unusable-value)
 
   ; ---------- the reporters other subroutines lean on, exercised against the imported population ----------
   add-to-setup-log    "relatedness-with"        "an-animal-is-wholly-related-to-itself"                     true      (assert-relatedness-with-self-is-one)
@@ -1402,6 +1403,8 @@ to run-runtime-verification-main
   add-to-runtime-log  "go"                      "artificial-selection-runs-once-per-timestep"               true      (assert-call-count-equals "artificial-selection" 1)
   add-to-runtime-log  "go"                      "output-results-runs-once-per-timestep"                     true      (assert-call-count-equals "output-results" 1)
   add-to-runtime-log  "go"                      "display-simulation-status-runs-once-per-timestep"          true      (assert-call-count-equals "display-simulation-status" 1)
+  add-to-runtime-log  "go"                      "make-decisions-ran-for-every-animal-that-was-alive"        true      (assert-calls-to-make-decisions-cover-the-living)
+  add-to-runtime-log  "go"                      "do-actions-ran-for-every-animal-that-was-alive"            true      (assert-calls-to-do-actions-cover-the-living)
 
   ; ---------- GLOBAL-UPDATE ----------
   add-to-runtime-log  "global-update"           "solar-status-is-day-or-night"                              true      (assert-solar-status-is-valid)
@@ -1416,10 +1419,14 @@ to run-runtime-verification-main
   add-to-runtime-log  "plants-update"           "plants-never-hold-negative-energy"                         nobody    (assert-plants-with-negative-energy)
   add-to-runtime-log  "plants-update"           "plant-capacity-never-exceeds-plant-quality"                nobody    (assert-plants-over-capacity)
   add-to-runtime-log  "plants-update"           "every-plant-keeps-its-group-history-list"                  nobody    (assert-plants-without-group-history)
+  add-to-runtime-log  "plants-update"           "update-patch-color-ran-for-every-patch"                    true      (assert-calls-to-update-patch-color-match-the-patches)
+  add-to-runtime-log  "plants-update"           "update-terminal-energy-ran-for-every-patch-in-daylight"    true      (assert-calls-to-update-terminal-energy-match-the-patches)
 
 
   ; ---------- ANIMALS-UPDATE ----------
   add-to-runtime-log  "animals-update"          "ages-are-whole-timesteps-that-have-happened"               nobody    (assert-animals-with-an-impossible-age)
+  add-to-runtime-log  "animals-update"          "check-mortality-ran-for-every-undecayed-animal"            true      (assert-calls-to-check-mortality-cover-the-undecayed)
+  add-to-runtime-log  "animals-update"          "update-appearance-ran-for-every-undecayed-animal"          true      (assert-calls-to-update-appearance-cover-the-undecayed)
   ; ---------- DETERIORATE ----------
   add-to-runtime-log  "deteriorate"             "calls-to-deteriorate-same-as-non-decayed-individuals"      true      (assert-calls-to-deteriorate-same-as-non-decayed-individuals)
   add-to-runtime-log  "deteriorate"             "deterioration-rate-is-a-cost-not-a-gain"                   true      (assert-deterioration-rate-is-negative)
@@ -1436,6 +1443,7 @@ to run-runtime-verification-main
   add-to-runtime-log  "set-to-dead"             "dead-animals-keep-the-group-they-died-in"                  nobody    (assert-dead-animals-whose-death-group-does-not-match-their-group)
   add-to-runtime-log  "set-to-dead"             "living-animals-carry-no-death-record"                      nobody    (assert-living-animals-carrying-death-records)
   add-to-runtime-log  "set-to-dead"             "no-one-blames-a-living-mother-for-their-death"             nobody    (assert-animals-blaming-a-living-mother)
+  add-to-runtime-log  "set-to-dead"             "calls-match-the-animals-stamped-dead-this-timestep"        true      (assert-calls-to-set-to-dead-match-the-newly-dead)
   ; ---------- UPDATE-APPEARANCE ----------
   add-to-runtime-log  "update-appearance"       "all-individuals-body-size-between-0-and-1"                 nobody    (assert-all-individuals-body-size-between-0-and-1)
   add-to-runtime-log  "update-appearance"       "displayed-size-matches-body-size"                          nobody    (assert-animals-whose-size-does-not-match-their-body-size)
@@ -1452,6 +1460,7 @@ to run-runtime-verification-main
   add-to-runtime-log  "update-energy"           "energy-accounting-never-goes-negative"                     nobody    (assert-animals-with-negative-energy-totals)
   add-to-runtime-log  "update-energy"           "this-timesteps-energy-never-exceeds-a-lifetimes"           nobody    (assert-animals-whose-timestep-energy-exceeds-their-lifetime-energy)
   add-to-runtime-log  "update-energy"           "an-animal-out-of-energy-has-a-cause-of-death"              nobody    (assert-animals-out-of-energy-without-a-cause-of-death)
+  add-to-runtime-log  "update-energy"           "every-recorded-energy-transfer-was-a-call-to-update-energy" true     (assert-recorded-energy-transfers-within-calls-to-update-energy)
   ; ---------- CONSIDER-ENVIRONMENT ----------
   add-to-runtime-log  "consider-environment"    "individual-calls-to-consider-environment-same-number-as-living-individuals" true      (assert-individual-calls-to-consider-environment-same-number-as-living-individuals)
   add-to-runtime-log  "consider-environment"    "there-not-any-individuals-not-anima1s"                     nobody    (assert-there-not-any-individuals-not-anima1s)
@@ -1914,6 +1923,71 @@ to-report assert-call-count-equals [ subroutine-name expected-calls ]
   report profiler:calls subroutine-name = expected-calls
 end
 
+to-report assert-calls-to-make-decisions-cover-the-living
+  ; `go` asks every living animal to make decisions. An animal counted now was alive then unless it
+  ; was born since -- gestatees are hatched later, during do-actions -- and an animal that has died
+  ; since only lowers the count, so calls can never fall short of the animals still standing.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  report profiler:calls "make-decisions" >= count anima1z with [ age.in.ticks > 0 ]
+end
+
+to-report assert-calls-to-do-actions-cover-the-living
+  if not profiler-window-is-valid? [ report "skipped" ]
+  report profiler:calls "do-actions" >= count anima1z with [ age.in.ticks > 0 ]
+end
+
+to-report assert-calls-to-check-mortality-cover-the-undecayed
+  ; animals-update asks every animal that has not fully decayed. Bodies that decayed during that
+  ; same pass drop out of the count afterwards, so this is a floor rather than an equality.
+  ; Skipped under "reaper", which asks a subset instead.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  if ( member? "reaper" model-structure ) [ report "skipped" ]
+  report profiler:calls "check-mortality" >= count anima1s with [ not fully.decayed and age.in.ticks > 0 ]
+end
+
+to-report assert-calls-to-update-appearance-cover-the-undecayed
+  ; The same pass of animals-update updates every undecayed animal's appearance.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  report profiler:calls "update-appearance" >= count anima1s with [ not fully.decayed and age.in.ticks > 0 ]
+end
+
+to-report assert-calls-to-update-patch-color-match-the-patches
+  ; plants-update repaints every patch, day and night -- unless the run has no plants at all.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  let expected ifelse-value ( member? "no-plants" model-structure ) [ 0 ] [ count patches ]
+  report profiler:calls "update-patch-color" = expected
+end
+
+to-report assert-calls-to-update-terminal-energy-match-the-patches
+  ; plants only grow in daylight, so plants-update asks every patch to recalculate its terminal
+  ; energy on day timesteps and none of them at night.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  let expected ifelse-value
+  ( solar-status = "DAY" and not member? "no-plants" model-structure ) [ count patches ] [ 0 ]
+  report profiler:calls "update-terminal-energy" = expected
+end
+
+to-report assert-calls-to-set-to-dead-match-the-newly-dead
+  ; set-to-dead is the only thing that stamps ticks.at.death with the current timestep, and three
+  ; places call it: check-mortality, animals-update's population cull and impose-selection. So the
+  ; number of animals stamped this timestep is exactly how many times it ran, and a call from
+  ; somewhere it should not be called from shows up as a surplus.
+  ;
+  ; Skipped under "reaper", where remove-from-environment also backfills ticks.at.death.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  if ( member? "reaper" model-structure ) [ report "skipped" ]
+  report profiler:calls "set-to-dead" = count anima1s with [ not is.alive and ticks.at.death = ticks ]
+end
+
+to-report assert-recorded-energy-transfers-within-calls-to-update-energy
+  ; receive-from records an "update-energy" action immediately before calling update-energy, so
+  ; every such record is a call. pay-for-decision calls it too, without a record, which is why this
+  ; is a bound rather than an equality.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  report action-count-for "update-energy" <= profiler:calls "update-energy"
+end
+
+
 to-report assert-trait-updated-into-the-open-unit-interval [ action-name ]
   ; The twenty-one trait subroutines share one body: `set <trait> get-updated-value <trait> cost`.
   ; get-updated-value clamps its input to [0.00001, 0.99999] and then raises it to a positive power,
@@ -1993,6 +2067,60 @@ end
 to-report assert-population-exists-after-setup
   report count anima1z > 0
 end
+
+to-report assert-parameters-left-at-an-unusable-value
+  ; Reports the parameters still sitting at zero or empty after setup, by name.
+  ;
+  ; WHY THIS IS THE CHECK BEHIND EVERY "process reads a parameter" EDGE. B3GET's parameters cannot
+  ; arrive unset. Each one is either an interface widget, whose range, option list or on/off state
+  ; the interface itself enforces, or it passes through setup-parameters, which replaces a zero or
+  ; empty incoming value with a working default before `go` ever runs -- that is what the long run
+  ; of `if ( X = 0 ) [ set X <default> ]` lines in setup-parameters is for. A run of B3GET with an
+  ; unusable parameter is therefore not a state the model can be in, and this is the one assertion
+  ; that says so rather than assuming it.
+  ;
+  ; It checks the READ, not the USE: that every process reading one of these gets a usable value.
+  ; Whether the process then does the right thing with it is a different edge, with its own checks.
+  report map [ entry -> item 0 entry ]
+  ( filter [ entry -> item 1 entry = 0 or item 1 entry = "" or item 1 entry = [] ]
+    verification-established-parameters )
+end
+
+to-report verification-established-parameters
+  ; ( name value ) for every parameter setup-parameters establishes, in the order it does. Keep this
+  ; in step with setup-parameters -- it is the list the check above walks.
+  ;
+  ; individual-scan-ticks is deliberately absent: setup-parameters defaults it TO zero, so zero is
+  ; its working value and it is the one parameter this check cannot speak for.
+  report ( list
+    ( list "model-name" model-name )
+    ( list "model-version" model-version )
+    ( list "model-structure" model-structure )
+    ( list "start-date-and-time" start-date-and-time )
+    ( list "genotype-language" genotype-language )
+    ( list "path-to-experiment" path-to-experiment )
+    ( list "timestep-interval" timestep-interval )
+    ( list "deterioration-rate" deterioration-rate )
+    ( list "maximum-visual-range" maximum-visual-range )
+    ( list "maximum-litter-size" maximum-litter-size )
+    ( list "maximum-population-size" maximum-population-size )
+    ( list "minimum-population-size" minimum-population-size )
+    ( list "simulation-summary-ticks" simulation-summary-ticks )
+    ( list "simulation-scan-ticks" simulation-scan-ticks )
+    ( list "group-scan-ticks" group-scan-ticks )
+    ( list "view-scan-ticks" view-scan-ticks )
+    ( list "genotype-scan-ticks" genotype-scan-ticks )
+    ( list "focal-follow-rate" focal-follow-rate )
+    ( list "verification-rate" verification-rate )
+    ( list "record-world-ticks" record-world-ticks )
+    ( list "simulation-stop-at" simulation-stop-at )
+    ( list "plant-annual-cycle" plant-annual-cycle )
+    ( list "plant-daily-cycle" plant-daily-cycle )
+    ( list "plant-quality" plant-quality )
+    ( list "population" population )
+    ( list "genotype" genotype ) )
+end
+
 
 to-report assert-animals-whose-relatedness-with-another-leaves-zero-and-one
   ; relatedness-with reports matching alleles over all alleles compared, so its answer is always a
