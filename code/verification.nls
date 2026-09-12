@@ -856,6 +856,27 @@ to run-verification-unit-tests
   add-to-setup-log    "gat3s-codon-exists"      "accepts-a-real-action-codon"                               true      (assert-gat3s-codon-exists-accepts-real-codon)
   add-to-setup-log    "gat3s-codon-exists"      "rejects-a-nonsense-codon"                                  true      (assert-gat3s-codon-exists-rejects-nonsense)
 
+  ; ---------- the two genotype lexicons, checked against what do-actions can actually perform ----------
+  add-to-setup-log    "action-code-list"        "no-codon-appears-twice"                                    []        (assert-duplicates-in action-code-list)
+  add-to-setup-log    "status-code-list"        "no-codon-appears-twice"                                    []        (assert-duplicates-in status-code-list)
+  add-to-setup-log    "sta2us-get-action"       "every-action-name-is-one-do-actions-performs"              ["do-nothing"] (assert-sta2us-actions-that-do-actions-cannot-perform)
+  add-to-setup-log    "gate-codons"             "no-codon-appears-twice"                                    []        (assert-duplicates-in gate-codons)
+  add-to-setup-log    "action-codons"           "no-codon-appears-twice"                                    []        (assert-duplicates-in action-codons)
+  add-to-setup-log    "operation-codons"        "no-codon-appears-twice"                                    []        (assert-duplicates-in operation-codons)
+  add-to-setup-log    "reporter-codons"         "no-codon-appears-twice"                                    []        (assert-duplicates-in reporter-codons)
+  add-to-setup-log    "gat3s-codon-exists"      "no-codon-means-two-different-things"                       []        (assert-codons-that-mean-two-things)
+  add-to-setup-log    "gat3s-codon-exists"      "every-codon-is-three-characters"                           []        (assert-codons-that-are-not-three-characters)
+  add-to-setup-log    "g8tes-get-action"        "every-action-name-is-one-do-actions-performs"              []        (assert-gat3s-actions-that-do-actions-cannot-perform)
+
+  ; ---------- first-string-is-part-of-last? (sta2us.nls) -- the gate every imported codon passes through ----------
+  add-to-setup-log    "first-string-is-part-of-last?" "accepts-a-string-built-from-the-others-characters"   true      (assert-first-string-is-part-of-last-accepts-a-contained-string)
+  add-to-setup-log    "first-string-is-part-of-last?" "rejects-a-string-with-a-character-the-other-lacks"   true      (assert-first-string-is-part-of-last-rejects-an-extra-character)
+  add-to-setup-log    "first-string-is-part-of-last?" "ignores-blank-characters"                            true      (assert-first-string-is-part-of-last-ignores-blanks)
+  add-to-setup-log    "first-string-is-part-of-last?" "does-not-throw-on-non-string-input"                  true      (assert-first-string-is-part-of-last-accepts-non-string-input)
+
+  ; ---------- mutate-chromosome: the identity case, which needs no simulation ----------
+  add-to-setup-log    "mutate-chromosome"       "a-zero-chance-returns-the-chromosome-unchanged"             true      (assert-mutate-chromosome-without-mutation-changes-nothing)
+
 end
 
 ; ---------------------------------------------------------------------------------------------------------------------------------------------------
@@ -874,6 +895,16 @@ to run-setup-verification-main
   add-to-setup-log    "setup"                   "population-exists-after-setup"                             true      (assert-population-exists-after-setup)
   add-to-setup-log    "setup"                   "all-individuals-within-world-boundaries"                   nobody    (assert-all-individuals-within-world-boundaries)
   add-to-setup-log    "setup"                   "all-labels-are-valid"                                      true      (assert-all-labels-are-valid)
+
+  ; ---------- the reporters other subroutines lean on, exercised against the imported population ----------
+  add-to-setup-log    "relatedness-with"        "an-animal-is-wholly-related-to-itself"                     true      (assert-relatedness-with-self-is-one)
+  add-to-setup-log    "relatedness-with"        "relatedness-to-another-is-a-proportion"                    nobody    (assert-animals-whose-relatedness-with-another-leaves-zero-and-one)
+  add-to-setup-log    "relatedness-with"        "identity-chromosomes-are-the-ten-loci-it-reads"            nobody    (assert-animals-whose-identity-chromosomes-are-not-ten-loci)
+  add-to-setup-log    "check-distance"          "an-animal-is-within-reach-of-itself"                       true      (assert-check-distance-true-for-self)
+  add-to-setup-log    "check-distance"          "nothing-is-within-reach-of-nobody"                         true      (assert-check-distance-false-for-nobody)
+  add-to-setup-log    "my-offspring"            "every-animal-comes-back-out-of-its-mothers-offspring"      nobody    (assert-animals-missing-from-their-mothers-offspring)
+  add-to-setup-log    "get-shape"               "shape-letters-match-the-three-signal-flags"                nobody    (assert-animals-whose-shape-disagrees-with-their-signals)
+  add-to-setup-log    "update-appearance"       "appearance-matches-the-state-it-was-built-from"            nobody    (assert-animals-whose-appearance-is-not-what-update-appearance-would-build)
 
 end
 
@@ -896,6 +927,11 @@ to run-setup-verification-data
   add-to-setup-log    "import-population"  "traits-within-zero-and-one"                  0             (assert-traits-out-of-range)
   add-to-setup-log    "import-population"  "no-animal-imported-dead"                     0             (assert-imported-dead-count)
   add-to-setup-log    "import-population"  "every-animal-within-world-boundaries"        0             (assert-outside-world-count)
+  add-to-setup-log    "import-population"  "every-true-false-column-became-a-boolean"     nobody        (assert-animals-with-a-non-boolean-flag)
+  add-to-setup-log    "import-population"  "identities-are-text-or-numbers"              nobody        (assert-animals-with-a-malformed-parent-identity)
+  add-to-setup-log    "import-population"  "group-and-heading-columns-are-numbers"       nobody        (assert-animals-with-a-non-numeric-natal-group)
+  add-to-setup-log    "import-population"  "heading-magnitudes-are-numbers"              nobody        (assert-animals-with-magnitudes-that-are-not-numbers)
+  add-to-setup-log    "import-population"  "no-animal-arrives-with-a-death-record"       nobody        (assert-living-animals-carrying-death-records)
   add-to-setup-log    "import-genotype"    "genotype-file-exists"                        true          (assert-genotype-file-exists)
   add-to-setup-log    "import-genotype"    "every-file-line-became-an-allele"            true          (assert-alleles-match-file-lines)
   add-to-setup-log    "import-genotype"    "every-animal-has-the-same-genotype"          nobody          (assert-genotype-is-uniform)
@@ -1355,12 +1391,20 @@ to run-runtime-verification-main
 
   add-to-runtime-log  "go"                      "model-structure-is-a-list-of-known-structures"             true      (assert-model-structure-is-valid)
   add-to-runtime-log  "go"                      "genotype-language-is-a-reader-that-exists"                 true      (assert-genotype-language-is-valid)
+  add-to-runtime-log  "go"                      "global-update-runs-once-per-timestep"                       true      (assert-call-count-equals "global-update" 1)
+  add-to-runtime-log  "go"                      "plants-update-runs-once-per-timestep"                      true      (assert-call-count-equals "plants-update" 1)
+  add-to-runtime-log  "go"                      "animals-update-runs-once-per-timestep"                     true      (assert-call-count-equals "animals-update" 1)
+  add-to-runtime-log  "go"                      "artificial-selection-runs-once-per-timestep"               true      (assert-call-count-equals "artificial-selection" 1)
+  add-to-runtime-log  "go"                      "output-results-runs-once-per-timestep"                     true      (assert-call-count-equals "output-results" 1)
+  add-to-runtime-log  "go"                      "display-simulation-status-runs-once-per-timestep"          true      (assert-call-count-equals "display-simulation-status" 1)
 
   ; ---------- GLOBAL-UPDATE ----------
   add-to-runtime-log  "global-update"           "solar-status-is-day-or-night"                              true      (assert-solar-status-is-valid)
   add-to-runtime-log  "global-update"           "current-season-is-a-cosine-between-minus-one-and-one"      true      (assert-current-season-is-valid)
   add-to-runtime-log  "global-update"           "decision-pool-holds-every-living-animals-decisions"        true      (assert-decision-pool-covers-living-animals)
   add-to-runtime-log  "global-update"           "action-pool-holds-every-living-animals-actions"            true      (assert-action-pool-covers-living-animals)
+  add-to-runtime-log  "global-update"           "the-three-periodic-records-stay-the-same-length"           true      (assert-population-records-of-different-lengths)
+  add-to-runtime-log  "global-update"           "ticks-on-interval-agrees-with-an-independent-count"        true      (assert-ticks-on-interval-matches-an-independent-count)
   ; ---------- PLANTS-UPDATE ----------
   add-to-runtime-log  "plants-update"           "plants-only-updated-once-timestep"                         true      (assert-plants-only-updated-once-timestep)
   add-to-runtime-log  "plants-update"           "no-plants-energy-supply-exceeds-maximum-allowed"           nobody    (assert-no-plants-energy-supply-exceeds-maximum-allowed)
@@ -1374,23 +1418,35 @@ to run-runtime-verification-main
   ; ---------- DETERIORATE ----------
   add-to-runtime-log  "deteriorate"             "calls-to-deteriorate-same-as-non-decayed-individuals"      true      (assert-calls-to-deteriorate-same-as-non-decayed-individuals)
   add-to-runtime-log  "deteriorate"             "deterioration-rate-is-a-cost-not-a-gain"                   true      (assert-deterioration-rate-is-negative)
+  add-to-runtime-log  "deteriorate"             "every-living-survival-chance-is-strictly-inside-zero-and-one" nobody  (assert-living-animals-whose-survival-chance-left-the-open-unit-interval)
 
 
 
   ; ---------- CHECK-MORTALITY ----------
   add-to-runtime-log  "check-mortality"         "dead-animals-keep-a-death-timestamp-that-already-happened" nobody    (assert-dead-animals-with-an-impossible-death-tick)
+  add-to-runtime-log  "check-mortality"         "fully-decayed-animals-are-hidden-and-carried-by-no-one"    nobody    (assert-fully-decayed-animals-that-are-still-visible-or-carried)
+  add-to-runtime-log  "check-mortality"         "fully-decayed-animals-keep-a-death-timestamp"              nobody    (assert-fully-decayed-animals-without-a-death-tick)
   ; ---------- SET-TO-DEAD ----------
   add-to-runtime-log  "set-to-dead"             "cause-of-death-is-always-text"                             nobody    (assert-animals-with-a-non-text-cause-of-death)
+  add-to-runtime-log  "set-to-dead"             "dead-animals-keep-the-group-they-died-in"                  nobody    (assert-dead-animals-whose-death-group-does-not-match-their-group)
+  add-to-runtime-log  "set-to-dead"             "living-animals-carry-no-death-record"                      nobody    (assert-living-animals-carrying-death-records)
+  add-to-runtime-log  "set-to-dead"             "no-one-blames-a-living-mother-for-their-death"             nobody    (assert-animals-blaming-a-living-mother)
   ; ---------- UPDATE-APPEARANCE ----------
   add-to-runtime-log  "update-appearance"       "all-individuals-body-size-between-0-and-1"                 nobody    (assert-all-individuals-body-size-between-0-and-1)
+  add-to-runtime-log  "update-appearance"       "displayed-size-matches-body-size"                          nobody    (assert-animals-whose-size-does-not-match-their-body-size)
+  add-to-runtime-log  "update-appearance"       "displayed-color-matches-group-and-body-shade"              nobody    (assert-animals-whose-color-does-not-match-their-shade-and-group)
+  add-to-runtime-log  "update-appearance"       "appearance-matches-the-state-it-was-built-from"            nobody    (assert-animals-whose-appearance-is-not-what-update-appearance-would-build)
 
   ; ---------- GET-SHAPE ----------
   add-to-runtime-log  "get-shape"               "all-female-individuals-circle-shaped"                      nobody    (assert-all-female-individuals-circle-shaped)
   add-to-runtime-log  "get-shape"               "all-male-individuals-triangle-shaped"                      nobody    (assert-all-male-individuals-triangle-shaped)
+  add-to-runtime-log  "get-shape"               "shape-letters-match-the-three-signal-flags"                nobody    (assert-animals-whose-shape-disagrees-with-their-signals)
 
 
   ; ---------- UPDATE-ENERGY ----------
   add-to-runtime-log  "update-energy"           "energy-accounting-never-goes-negative"                     nobody    (assert-animals-with-negative-energy-totals)
+  add-to-runtime-log  "update-energy"           "this-timesteps-energy-never-exceeds-a-lifetimes"           nobody    (assert-animals-whose-timestep-energy-exceeds-their-lifetime-energy)
+  add-to-runtime-log  "update-energy"           "an-animal-out-of-energy-has-a-cause-of-death"              nobody    (assert-animals-out-of-energy-without-a-cause-of-death)
   ; ---------- CONSIDER-ENVIRONMENT ----------
   add-to-runtime-log  "consider-environment"    "individual-calls-to-consider-environment-same-number-as-living-individuals" true      (assert-individual-calls-to-consider-environment-same-number-as-living-individuals)
   add-to-runtime-log  "consider-environment"    "there-not-any-individuals-not-anima1s"                     nobody    (assert-there-not-any-individuals-not-anima1s)
@@ -1413,90 +1469,115 @@ to run-runtime-verification-main
   add-to-runtime-log  "make-decisions"          "no-female-individuals-can-see-gestatee-isnt-own-offspring" nobody    (assert-no-female-individuals-can-see-gestatee-isnt-own-offspring)
   add-to-runtime-log  "make-decisions"          "decision-vectors-are-well-formed"                          nobody    (assert-animals-with-malformed-decision-vectors)
   add-to-runtime-log  "make-decisions"          "decisions-only-name-actions-the-model-can-perform"         nobody    (assert-animals-deciding-on-unknown-actions)
+  add-to-runtime-log  "make-decisions"          "decisions-only-name-actions-do-actions-dispatches"         nobody    (assert-animals-deciding-on-actions-do-actions-cannot-perform)
 
   ; ---------- DO-ACTIONS ----------
   add-to-runtime-log  "do-actions"              "calls-to-actions-same-as-number-living-individuals"        true      (assert-calls-to-actions-same-as-number-living-individuals)
   add-to-runtime-log  "do-actions"              "there-no-actions-can-completed-with-0-cost"                true      (assert-there-no-actions-can-completed-with-0-cost)
   add-to-runtime-log  "do-actions"              "dead-individuals-not-completed-any-actions"                nobody    (assert-dead-individuals-not-completed-any-actions)
+  add-to-runtime-log  "do-actions"              "every-completed-action-is-a-well-formed-record"            nobody    (assert-completed-actions-that-are-malformed)
+  add-to-runtime-log  "do-actions"              "every-completed-action-reached-the-global-record"          nobody    (assert-completed-actions-missing-from-the-global-record)
+  add-to-runtime-log  "do-actions"              "every-paid-action-has-a-decision-behind-it"                nobody    (assert-completed-actions-with-no-matching-decision)
+  add-to-runtime-log  "do-actions"              "every-trait-action-name-maps-to-a-variable"                []        (assert-trait-actions-without-a-known-variable)
   add-to-runtime-log  "do-actions"              "not-any-living-individuals-higher-energy-cost-than-energy-gains" nobody    (assert-not-any-living-individuals-higher-energy-cost-than-energy-gains)
   add-to-runtime-log  "do-actions"              "completed-actions-are-well-formed"                         nobody    (assert-animals-with-malformed-completed-actions)
 
   ; ---------- HIDE ----------
   add-to-runtime-log  "hide"                    "call-count-within-decisions"                               true      (assert-call-count-within-decisions "hide")
   add-to-runtime-log  "hide"                    "call-count-matches-actions"                                true      (assert-call-count-matches-actions "hide")
+  add-to-runtime-log  "hide"                    "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "hide")
   add-to-runtime-log  "hide"                    "individuals-hidden-not-seen-by-others"                     nobody    (assert-individuals-hidden-not-seen-by-others)
+  add-to-runtime-log  "hide"                    "hidden-flag-matches-the-branch-it-took"                    nobody    (assert-flag-matches-its-last-action "is-hidden" "not-hidden")
+  add-to-runtime-log  "hide"                    "no-gestatee-ever-took-either-branch"                       nobody    (assert-gestatees-that-changed-their-hidden-flag)
 
   ; ---------- REST ----------
   add-to-runtime-log  "rest"                    "call-count-within-decisions"                               true      (assert-call-count-within-decisions "rest")
   add-to-runtime-log  "rest"                    "call-count-matches-actions"                                true      (assert-call-count-matches-actions "rest")
   add-to-runtime-log  "rest"                    "no-one-resting-and-performing-actions-only-done-when-not-resting" nobody    (assert-no-one-resting-and-performing-actions-only-done-when-not-resting)
+  add-to-runtime-log  "rest"                    "resting-flag-matches-the-branch-it-took"                   nobody    (assert-flag-matches-its-last-action "is-resting" "not-resting")
 
   ; ---------- SURVIVAL-CHANCE ----------
   add-to-runtime-log  "survival-chance"         "call-count-within-decisions-plus-calls-from-aid-and-harm"  true      (assert-survival-chance-calls-within-decisions-plus-calls-from-aid-and-harm)
   add-to-runtime-log  "survival-chance"         "call-count-matches-actions"                                true      (assert-call-count-matches-actions "survival-chance")
+  add-to-runtime-log  "survival-chance"         "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "survival-chance")
   add-to-runtime-log  "survival-chance"         "all-individuals-survival-chance-between-zero-and-one"      nobody    (assert-all-individuals-survival-chance-between-zero-and-one)
   add-to-runtime-log  "survival-chance"         "there-not-any-individuals-low-survival-chance-and-alive"   nobody    (assert-there-not-any-individuals-low-survival-chance-and-alive)
 
   ; ---------- BODY-SIZE ----------
   add-to-runtime-log  "body-size"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "body-size")
   add-to-runtime-log  "body-size"               "call-count-matches-actions"                                true      (assert-call-count-matches-actions "body-size")
+  add-to-runtime-log  "body-size"               "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "body-size")
   add-to-runtime-log  "body-size"               "all-individuals-body-size-between-zero-and-one"            nobody    (assert-all-individuals-body-size-between-zero-and-one)
 
   ; ---------- BODY-SHADE ----------
   add-to-runtime-log  "body-shade"              "call-count-within-decisions"                               true      (assert-call-count-within-decisions "body-shade")
   add-to-runtime-log  "body-shade"              "call-count-matches-actions"                                true      (assert-call-count-matches-actions "body-shade")
+  add-to-runtime-log  "body-shade"              "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "body-shade")
   add-to-runtime-log  "body-shade"              "all-individuals-body-shade-between-zero-and-one"           nobody    (assert-all-individuals-body-shade-between-zero-and-one)
 
   ; ---------- VISUAL-RANGE ----------
   add-to-runtime-log  "visual-range"            "call-count-within-decisions"                               true      (assert-call-count-within-decisions "visual-range")
   add-to-runtime-log  "visual-range"            "call-count-matches-actions"                                true      (assert-call-count-matches-actions "visual-range")
+  add-to-runtime-log  "visual-range"            "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "visual-range")
   add-to-runtime-log  "visual-range"            "all-agents-visual-range-between-zero-and-one"              nobody    (assert-all-agents-visual-range-between-zero-and-one)
 
   ; ---------- VISUAL-ANGLE ----------
   add-to-runtime-log  "visual-angle"            "call-count-within-decisions"                               true      (assert-call-count-within-decisions "visual-angle")
   add-to-runtime-log  "visual-angle"            "call-count-matches-actions"                                true      (assert-call-count-matches-actions "visual-angle")
+  add-to-runtime-log  "visual-angle"            "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "visual-angle")
   add-to-runtime-log  "visual-angle"            "all-individuals-visual-angle-between-zero-and-one"         nobody    (assert-all-individuals-visual-angle-between-zero-and-one)
 
   ; ---------- DAY-PERCEPTION ----------
   add-to-runtime-log  "day-perception"          "call-count-within-decisions"                               true      (assert-call-count-within-decisions "day-perception")
   add-to-runtime-log  "day-perception"          "call-count-matches-actions"                                true      (assert-call-count-matches-actions "day-perception")
+  add-to-runtime-log  "day-perception"          "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "day-perception")
   add-to-runtime-log  "day-perception"          "all-individuals-day-perception-between-zero-and-one"       nobody    (assert-all-individuals-day-perception-between-zero-and-one)
 
   ; ---------- NIGHT-PERCEPTION ----------
   add-to-runtime-log  "night-perception"        "call-count-within-decisions"                               true      (assert-call-count-within-decisions "night-perception")
   add-to-runtime-log  "night-perception"        "call-count-matches-actions"                                true      (assert-call-count-matches-actions "night-perception")
+  add-to-runtime-log  "night-perception"        "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "night-perception")
   add-to-runtime-log  "night-perception"        "all-agents-night-perception-between-zero-and-one"          nobody    (assert-all-agents-night-perception-between-zero-and-one)
 
   ; ---------- CONCEPTION-CHANCE ----------
   add-to-runtime-log  "conception-chance"       "call-count-within-decisions"                               true      (assert-call-count-within-decisions "conception-chance")
   add-to-runtime-log  "conception-chance"       "call-count-matches-actions"                                true      (assert-call-count-matches-actions "conception-chance")
+  add-to-runtime-log  "conception-chance"       "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "conception-chance")
   add-to-runtime-log  "conception-chance"       "all-individuals-conception-chance-between-zero-and-one"    nobody    (assert-all-individuals-conception-chance-between-zero-and-one)
   add-to-runtime-log  "conception-chance"       "adults-with-offspring-non-zero-conception-chance"          nobody    (assert-adults-with-offspring-non-zero-conception-chance)
 
   ; ---------- BITE-CAPACITY ----------
   add-to-runtime-log  "bite-capacity"           "call-count-within-decisions"                               true      (assert-call-count-within-decisions "bite-capacity")
   add-to-runtime-log  "bite-capacity"           "call-count-matches-actions"                                true      (assert-call-count-matches-actions "bite-capacity")
+  add-to-runtime-log  "bite-capacity"           "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "bite-capacity")
   add-to-runtime-log  "bite-capacity"           "all-individuals-bite-capacity-between-zero-and-one"        nobody    (assert-all-individuals-bite-capacity-between-zero-and-one)
   add-to-runtime-log  "bite-capacity"           "juveniles-and-adults-non-zero-bite-capacity"               nobody    (assert-juveniles-and-adults-non-zero-bite-capacity)
 
   ; ---------- MUTATION-CHANCE ----------
   add-to-runtime-log  "mutation-chance"         "call-count-within-decisions"                               true      (assert-call-count-within-decisions "mutation-chance")
   add-to-runtime-log  "mutation-chance"         "call-count-matches-actions"                                true      (assert-call-count-matches-actions "mutation-chance")
+  add-to-runtime-log  "mutation-chance"         "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "mutation-chance")
   add-to-runtime-log  "mutation-chance"         "all-individuals-mutation-chance-between-zero-and-one"      nobody    (assert-all-individuals-mutation-chance-between-zero-and-one)
 
   ; ---------- SEX-RATIO ----------
   add-to-runtime-log  "sex-ratio"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "sex-ratio")
   add-to-runtime-log  "sex-ratio"               "call-count-matches-actions"                                true      (assert-call-count-matches-actions "sex-ratio")
+  add-to-runtime-log  "sex-ratio"               "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "sex-ratio")
   add-to-runtime-log  "sex-ratio"               "all-individuals-sex-ratio-preference-between-zero-and-one" nobody    (assert-all-individuals-sex-ratio-preference-between-zero-and-one)
 
   ; ---------- LITTER-SIZE ----------
   add-to-runtime-log  "litter-size"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "litter-size")
   add-to-runtime-log  "litter-size"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "litter-size")
+  add-to-runtime-log  "litter-size"             "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "litter-size")
   add-to-runtime-log  "litter-size"             "all-individuals-litter-size-index-between-zero-and-one"    nobody    (assert-all-individuals-litter-size-index-between-zero-and-one)
 
   ; ---------- MOVE-TOWARD ----------
   add-to-runtime-log  "move-toward"             "calls-to-move-toward-less-than-or-equal-to-number-decisions" true      (assert-calls-to-move-toward-less-than-or-equal-to-number-decisions)
   add-to-runtime-log  "move-toward"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "move-toward")
+  add-to-runtime-log  "move-toward"             "magnitudes-are-always-numbers"                             nobody    (assert-animals-with-magnitudes-that-are-not-numbers)
+
+  ; ---------- SET-HEADING ----------
+  add-to-runtime-log  "set-heading"             "heading-follows-the-cost-that-set-it"                      nobody    (assert-animals-whose-heading-does-not-follow-their-only-heading-action)
 
   ; ---------- TURN-RIGHT ----------
   add-to-runtime-log  "turn-right"              "call-count-within-decisions-plus-turn-left-decisions"      true      (assert-turn-right-calls-within-decisions-plus-turn-left-decisions)
@@ -1508,26 +1589,37 @@ to run-runtime-verification-main
   add-to-runtime-log  "go-forward"              "gestatees-not-move-forward"                                nobody    (assert-gestatees-not-move-forward)
   add-to-runtime-log  "go-forward"              "individuals-traveled-forward-travel-distance-greater-than-0" nobody    (assert-individuals-traveled-forward-travel-distance-greater-than-0)
   add-to-runtime-log  "go-forward"              "distance-travelled-never-falls"                            nobody    (assert-animals-with-negative-distance-travelled)
+  add-to-runtime-log  "go-forward"              "moving-forward-clears-both-magnitudes"                     nobody    (assert-animals-that-moved-forward-without-clearing-their-magnitudes)
 
   ; ---------- YELLOW-SIGNAL ----------
   add-to-runtime-log  "yellow-signal"           "call-count-within-decisions"                               true      (assert-call-count-within-decisions "yellow-signal")
   add-to-runtime-log  "yellow-signal"           "call-count-matches-actions"                                true      (assert-call-count-matches-actions "yellow-signal")
+  add-to-runtime-log  "yellow-signal"           "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "yellow-signal")
   add-to-runtime-log  "yellow-signal"           "all-individuals-yellow-chance-between-zero-and-one"        nobody    (assert-all-individuals-yellow-chance-between-zero-and-one)
+  add-to-runtime-log  "yellow-signal"           "yellow-signal-flag-matches-the-branch-it-took"             nobody    (assert-flag-matches-its-last-action "yellow-signal-on" "yellow-signal-off")
+  add-to-runtime-log  "yellow-signal"           "every-call-recorded-one-of-its-two-outcomes"               nobody    (assert-outcome-missing-after "yellow-signal" "yellow-signal-on" "yellow-signal-off")
 
   ; ---------- RED-SIGNAL ----------
   add-to-runtime-log  "red-signal"              "call-count-within-decisions"                               true      (assert-call-count-within-decisions "red-signal")
   add-to-runtime-log  "red-signal"              "call-count-matches-actions"                                true      (assert-call-count-matches-actions "red-signal")
+  add-to-runtime-log  "red-signal"              "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "red-signal")
   add-to-runtime-log  "red-signal"              "all-individuals-red-chance-between-zero-and-one"           nobody    (assert-all-individuals-red-chance-between-zero-and-one)
+  add-to-runtime-log  "red-signal"              "red-signal-flag-matches-the-branch-it-took"                nobody    (assert-flag-matches-its-last-action "red-signal-on" "red-signal-off")
+  add-to-runtime-log  "red-signal"              "every-call-recorded-one-of-its-two-outcomes"               nobody    (assert-outcome-missing-after "red-signal" "red-signal-on" "red-signal-off")
   add-to-runtime-log  "red-signal"              "signal-timers-never-exceed-an-animals-age"                 nobody    (assert-animals-whose-signal-timers-exceed-their-age)
 
   ; ---------- BLUE-SIGNAL ----------
   add-to-runtime-log  "blue-signal"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "blue-signal")
   add-to-runtime-log  "blue-signal"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "blue-signal")
+  add-to-runtime-log  "blue-signal"             "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "blue-signal")
   add-to-runtime-log  "blue-signal"             "all-individuals-blue-chance-between-zero-and-one"          nobody    (assert-all-individuals-blue-chance-between-zero-and-one)
+  add-to-runtime-log  "blue-signal"             "blue-signal-flag-matches-the-branch-it-took"               nobody    (assert-flag-matches-its-last-action "blue-signal-on" "blue-signal-off")
+  add-to-runtime-log  "blue-signal"             "every-call-recorded-one-of-its-two-outcomes"               nobody    (assert-outcome-missing-after "blue-signal" "blue-signal-on" "blue-signal-off")
 
   ; ---------- CHECK-INFANCY ----------
   add-to-runtime-log  "check-infancy"           "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-infancy")
   add-to-runtime-log  "check-infancy"           "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-infancy")
+  add-to-runtime-log  "check-infancy"           "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "update-infancy-chance")
   add-to-runtime-log  "check-infancy"           "all-individuals-infancy-chance-between-zero-and-one"       nobody    (assert-all-individuals-infancy-chance-between-zero-and-one)
   add-to-runtime-log  "check-infancy"           "infants-not-check-infancy"                                 nobody    (assert-infants-not-check-infancy)
   add-to-runtime-log  "check-infancy"           "juveniles-not-check-infancy"                               nobody    (assert-juveniles-not-check-infancy)
@@ -1536,6 +1628,7 @@ to run-runtime-verification-main
   ; ---------- CHECK-BIRTH ----------
   add-to-runtime-log  "check-birth"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-birth")
   add-to-runtime-log  "check-birth"             "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-birth")
+  add-to-runtime-log  "check-birth"             "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "update-birthing-chance")
   add-to-runtime-log  "check-birth"             "all-individuals-birthing-chance-between-zero-and-one"      nobody    (assert-all-individuals-birthing-chance-between-zero-and-one)
   add-to-runtime-log  "check-birth"             "infants-not-check-birth"                                   nobody    (assert-infants-not-check-birth)
   add-to-runtime-log  "check-birth"             "juveniles-not-check-birth"                                 nobody    (assert-juveniles-not-check-birth)
@@ -1548,10 +1641,12 @@ to run-runtime-verification-main
   ; ---------- UPDATE-TO-INFANT ----------
   add-to-runtime-log  "update-to-infant"        "infants-timestamp-for-infancy"                             nobody    (assert-infants-timestamp-for-infancy)
   add-to-runtime-log  "update-to-infant"        "individuals-signal-when-they-turned-from-gestatee-to-infant" nobody    (assert-individuals-signal-when-they-turned-from-gestatee-to-infant)
+  add-to-runtime-log  "update-to-infant"        "call-count-matches-actions"                                true      (assert-call-count-matches-actions "update-to-infant")
 
   ; ---------- CHECK-JUVENILITY ----------
   add-to-runtime-log  "check-juvenility"        "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-juvenility")
   add-to-runtime-log  "check-juvenility"        "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-juvenility")
+  add-to-runtime-log  "check-juvenility"        "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "update-juvenility-chance")
   add-to-runtime-log  "check-juvenility"        "individuals-juvenility-chance-between-zero-and-one"        nobody    (assert-individuals-juvenility-chance-between-zero-and-one)
   add-to-runtime-log  "check-juvenility"        "juveniles-not-check-juvenility"                            nobody    (assert-juveniles-not-check-juvenility)
   add-to-runtime-log  "check-juvenility"        "adults-not-check-juvenility"                               nobody    (assert-adults-not-check-juvenility)
@@ -1559,6 +1654,7 @@ to run-runtime-verification-main
   ; ---------- CHECK-WEANING ----------
   add-to-runtime-log  "check-weaning"           "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-weaning")
   add-to-runtime-log  "check-weaning"           "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-weaning")
+  add-to-runtime-log  "check-weaning"           "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "update-weaning-chance")
   add-to-runtime-log  "check-weaning"           "all-individuals-weaning-chance-between-zero-and-one"       nobody    (assert-all-individuals-weaning-chance-between-zero-and-one)
   add-to-runtime-log  "check-weaning"           "there-no-gestatees-with-lactating-mother"                  nobody    (assert-there-no-gestatees-with-lactating-mother)
   add-to-runtime-log  "check-weaning"           "all-mothers-infants-lactating"                             nobody    (assert-all-mothers-infants-lactating)
@@ -1575,10 +1671,12 @@ to run-runtime-verification-main
   ; ---------- UPDATE-TO-JUVENILE ----------
   add-to-runtime-log  "update-to-juvenile"      "juveniles-timestamp-for-juvenility"                        nobody    (assert-juveniles-timestamp-for-juvenility)
   add-to-runtime-log  "update-to-juvenile"      "individuals-signal-when-they-turned-from-infant-to-juvenile" nobody    (assert-individuals-signal-when-they-turned-from-infant-to-juvenile)
+  add-to-runtime-log  "update-to-juvenile"      "call-count-matches-actions"                                true      (assert-call-count-matches-actions "update-to-juvenile")
 
   ; ---------- CHECK-ADULTHOOD ----------
   add-to-runtime-log  "check-adulthood"         "call-count-within-decisions"                               true      (assert-call-count-within-decisions "check-adulthood")
   add-to-runtime-log  "check-adulthood"         "call-count-matches-actions"                                true      (assert-call-count-matches-actions "check-adulthood")
+  add-to-runtime-log  "check-adulthood"         "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "check-adulthood")
   add-to-runtime-log  "check-adulthood"         "all-individuals-adulthood-chance-between-zero-and-one"     nobody    (assert-all-individuals-adulthood-chance-between-zero-and-one)
   add-to-runtime-log  "check-adulthood"         "all-individuals-older-than-juvenile-not-check-adulthood"   nobody    (assert-all-individuals-older-than-juvenile-not-check-adulthood)
 
@@ -1592,6 +1690,8 @@ to run-runtime-verification-main
   add-to-runtime-log  "update-to-adult"         "individuals-signal-when-they-turned-from-juvenile-to-adult" nobody    (assert-individuals-signal-when-they-turned-from-juvenile-to-adult)
   add-to-runtime-log  "update-to-adult"         "only-adults-non-zero-values-for-adult-tracking-variables"  nobody    (assert-only-adults-non-zero-values-for-adult-tracking-variables)
   add-to-runtime-log  "update-to-adult"         "adult-tracking-values-stay-within-zero-and-one"            nobody    (assert-adults-with-out-of-range-tracking-values)
+  add-to-runtime-log  "update-to-adult"         "adults-born-here-carry-their-adult-tracking-values"        nobody    (assert-adults-born-here-without-any-adult-tracking-values)
+  add-to-runtime-log  "update-to-adult"         "call-count-matches-actions"                                true      (assert-call-count-matches-actions "update-to-adult")
 
   ; ---------- EAT ----------
   add-to-runtime-log  "eat"                     "call-count-within-decisions"                               true      (assert-call-count-within-decisions "eat")
@@ -1601,6 +1701,9 @@ to run-runtime-verification-main
 
   ; ---------- RECEIVE-FROM ----------
   add-to-runtime-log  "receive-from"            "call-count-matches-actions"                                true      (assert-call-count-matches-actions "receive-from")
+  add-to-runtime-log  "receive-from"            "this-timesteps-foraging-never-exceeds-this-timesteps-gains" nobody   (assert-animals-whose-foraging-gains-exceed-their-energy-gains)
+  add-to-runtime-log  "receive-from"            "this-timesteps-foraging-never-exceeds-a-lifetimes"         nobody    (assert-animals-whose-lifetime-foraging-is-below-this-timesteps)
+  add-to-runtime-log  "receive-from"            "no-gestatee-or-infant-records-foraging-gains"              nobody    (assert-young-animals-recording-foraging-gains)
 
   ; ---------- SUPPLY-TO ----------
   add-to-runtime-log  "supply-to"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "supply-to")
@@ -1638,6 +1741,7 @@ to run-runtime-verification-main
   add-to-runtime-log  "join-group"              "gestatees-not-join-groups"                                 nobody    (assert-gestatees-not-join-groups)
   add-to-runtime-log  "join-group"              "group-identity-is-shared-and-numeric"                      nobody    (assert-animals-with-a-non-numeric-group)
   add-to-runtime-log  "join-group"              "solitary-flag-agrees-with-the-group"                       nobody    (assert-animals-whose-solitary-flag-disagrees)
+  add-to-runtime-log  "join-group"              "joining-a-group-is-written-into-the-transfer-history"      nobody    (assert-animals-whose-group-transfer-history-omits-their-group)
 
   ; ---------- LEAVE-GROUP ----------
   add-to-runtime-log  "leave-group"             "calls-to-leave-group-less-than-or-equal-to-number-actions" true      (assert-calls-to-leave-group-less-than-or-equal-to-number-actions)
@@ -1686,6 +1790,10 @@ to run-runtime-verification-main
   ; ---------- AID ----------
   add-to-runtime-log  "aid"                     "calls-to-aid-at-most-double-calls-to-help"                 true      (assert-calls-to-aid-at-most-double-calls-to-help)
   add-to-runtime-log  "aid"                     "number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid" true      (assert-number-actions-for-help-greater-than-or-equal-to-number-actions-for-aid)
+  add-to-runtime-log  "aid"                     "relatedness-accounting-never-goes-negative"                nobody    (assert-animals-with-negative-relatedness-accounting)
+
+  ; ---------- RELATEDNESS-WITH ----------
+  add-to-runtime-log  "relatedness-with"        "identity-chromosomes-are-the-ten-loci-it-reads"            nobody    (assert-animals-whose-identity-chromosomes-are-not-ten-loci)
 
   ; ---------- ATTACK ----------
   add-to-runtime-log  "attack"                  "call-count-within-decisions"                               true      (assert-call-count-within-decisions "attack")
@@ -1713,6 +1821,7 @@ to run-runtime-verification-main
   add-to-runtime-log  "conceive-with"           "juveniles-not-conceive-with"                               nobody    (assert-juveniles-not-conceive-with)
   add-to-runtime-log  "conceive-with"           "mothers-and-their-offspring-agree-on-the-link"             nobody    (assert-mothers-disagreeing-with-their-offspring)
   add-to-runtime-log  "conceive-with"           "relatedness-with-self-is-total"                            true      (assert-relatedness-with-self-is-one)
+  add-to-runtime-log  "conceive-with"           "a-newly-pregnant-female-has-a-conception-record"           nobody    (assert-pregnant-females-without-a-conception-record)
 
   ; ---------- INITIALIZE-FROM-PARENTS ----------
   add-to-runtime-log  "initialize-from-parents" "calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions" true      (assert-calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions)
@@ -1730,6 +1839,9 @@ to run-runtime-verification-main
   add-to-runtime-log  "initialize-from-parents" "identities-are-unique-among-the-living"                    nobody    (assert-animals-sharing-an-identity)
   add-to-runtime-log  "initialize-from-parents" "life-history-timestamps-never-lie-in-the-future"           nobody    (assert-animals-with-a-future-timestamp)
   add-to-runtime-log  "initialize-from-parents" "every-animal-carries-two-identity-chromosomes"             nobody    (assert-animals-without-identity-chromosomes)
+  add-to-runtime-log  "initialize-from-parents" "mother-identity-matches-the-mother-it-points-at"           nobody    (assert-animals-whose-mother-identity-does-not-match-their-mother)
+  add-to-runtime-log  "initialize-from-parents" "animals-born-here-carry-both-parent-identities"            nobody    (assert-animals-born-here-without-parent-identities)
+  add-to-runtime-log  "initialize-from-parents" "a-new-gestatees-natal-group-is-the-group-it-was-born-into" nobody    (assert-new-gestatees-whose-natal-group-is-not-their-group)
 
   ; ---------- SETUP-CHROMOSOMES-FROM ----------
   add-to-runtime-log  "setup-chromosomes-from"  "calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions" true      (assert-calls-to-setup-chromosomes-from-less-than-or-equal-to-number-conceive-with-actions)
@@ -1788,6 +1900,61 @@ to-report assert-call-count-within-actions [ subroutine-name ]
   report profiler:calls subroutine-name <= action-count-for subroutine-name
 end
 
+to-report assert-call-count-equals [ subroutine-name expected-calls ]
+  ; True when a subroutine ran exactly as many times as the model's own structure requires. `go`
+  ; calls global-update, plants-update, animals-update, artificial-selection, output-results and
+  ; display-simulation-status once each, unconditionally, every timestep -- so any count but one
+  ; means the pipeline itself changed shape.
+  if not profiler-window-is-valid? [ report "skipped" ]
+  report profiler:calls subroutine-name = expected-calls
+end
+
+to-report assert-trait-updated-into-the-open-unit-interval [ action-name ]
+  ; The twenty-one trait subroutines share one body: `set <trait> get-updated-value <trait> cost`.
+  ; get-updated-value clamps its input to [0.00001, 0.99999] and then raises it to a positive power,
+  ; so its result is ALWAYS strictly inside zero and one -- never equal to either. That makes this
+  ; check name both ends of the subroutine -> variable edge: the animal recorded the action this
+  ; timestep, so the write happened, and the value it wrote must be in get-updated-value's range.
+  ;
+  ; The four life-history checks are keyed on their "update-...-chance" record rather than on the
+  ; subroutine's own name, because those write the variable in one branch only and that record marks
+  ; the branch that wrote it. Animals that gave birth or weaned an offspring this timestep are left
+  ; out: give-birth and wean-offspring reset birthing.chance and weaning.chance to zero afterwards.
+  report min-one-of anima1z with [
+    last-actions-include action-name and
+    not last-actions-include "gave-birth" and
+    not last-actions-include "weaned-offspring" and
+    ( my-trait-value-for action-name <= 0 or my-trait-value-for action-name >= 1 ) ] [ who ]
+end
+
+to-report assert-flag-matches-its-last-action [ on-action off-action ]
+  ; The signal, hiding and resting subroutines each set a boolean AND record which way they set it
+  ; ("yellow-signal-on" / "yellow-signal-off"). The flag has to agree with the last such record of
+  ; the timestep -- last, because a subroutine can run more than once in one timestep and only the
+  ; final branch is still reflected in the variable.
+  ;
+  ; This is the automated form of what the night-and-day population file shows by eye
+  ; (Guide Table S10): the signal subroutine ran, and the flag it is supposed to set followed.
+  report min-one-of anima1z with [
+    ( my-last-switch on-action off-action ) != "none" and
+    ( my-flag-for on-action ) != ( ( my-last-switch on-action off-action ) = "on" ) ] [ who ]
+end
+
+to-report assert-outcome-missing-after [ action-name on-action off-action ]
+  ; The three signal subroutines always take one of their two branches, so an animal that recorded
+  ; the subroutine must also have recorded one of its two outcomes.
+  report min-one-of anima1z with [
+    last-actions-include action-name and
+    ( my-last-switch on-action off-action ) = "none" ] [ who ]
+end
+
+to-report assert-duplicates-in [ a-list ]
+  ; The codon lexicons are lookup tables. A codon listed twice is either a typo or two meanings
+  ; competing for one code, and the reader silently keeps whichever it finds first.
+  report filter [ entry -> length filter [ other -> other = entry ] a-list > 1 ] remove-duplicates a-list
+end
+
+
 
 ;====================================================================================================================================================
 ; ASSERTION SUBROUTINES: B3GET.nlogox
@@ -1821,6 +1988,62 @@ end
 to-report assert-population-exists-after-setup
   report count anima1z > 0
 end
+
+to-report assert-animals-whose-relatedness-with-another-leaves-zero-and-one
+  ; relatedness-with reports matching alleles over all alleles compared, so its answer is always a
+  ; proportion. Every kin-based cost aid and harm file away is a bucket chosen by this number, and
+  ; nothing downstream re-checks it. Measured against one fixed partner, which is enough to catch a
+  ; reporter that has stopped returning a proportion at all.
+  if ( count anima1s < 2 ) [ report nobody ]
+  let partner first sort anima1s
+  report min-one-of anima1s with [ self != partner and
+    ( relatedness-with partner < 0 or relatedness-with partner > 1 ) ] [ who ]
+end
+
+to-report assert-check-distance-true-for-self
+  ; do-actions puts check-distance in front of every interaction there is: eat, pick-up, put-down,
+  ; cling-to, squirm-from, help, attack, mate-with, supply-to and demand-from all happen only if it
+  ; says the target is within reach. An animal is always within reach of itself.
+  if ( not any? anima1s with [ size > 0 ] ) [ report "skipped" ]
+  report [ check-distance self ] of ( first sort anima1s with [ size > 0 ] )
+end
+
+to-report assert-check-distance-false-for-nobody
+  ; A decision whose target has died reaches check-distance as nobody, and must be refused rather
+  ; than throwing or silently passing. "aspatial" runs answer true to everything by design.
+  if ( not any? anima1s ) [ report "skipped" ]
+  if ( member? "aspatial" model-structure ) [ report "skipped" ]
+  report not [ check-distance nobody ] of ( first sort anima1s )
+end
+
+to-report assert-animals-missing-from-their-mothers-offspring
+  ; my-offspring is how give-birth and wean-offspring find who to develop: a mother who collects the
+  ; wrong animals develops the wrong ones. Every animal that points at a mother has to come back out
+  ; of that mother's my-offspring.
+  report min-one-of anima1s with [ my.mother != nobody and
+    not member? self ( [ my-offspring ] of my.mother ) ] [ who ]
+end
+
+to-report assert-animals-whose-appearance-is-not-what-update-appearance-would-build
+  ; update-appearance sets size, color and shape from body.size, group.identity, body.shade and
+  ; get-shape, for every animal, every timestep. Checked for animals that completed no actions at all
+  ; this timestep: nothing has touched their state since update-appearance ran, so all three must
+  ; still be exactly what it built. Animals in their first timestep are left out -- a newborn is
+  ; hatched during do-actions, after update-appearance has already gone by.
+  report min-one-of anima1s with [ age.in.ticks > 0 and empty? actions.completed and
+    ( precision size 6 != precision body.size 6 or
+      color != round ( wrap-color group.identity + 5 - ( 10 ^ body.shade ) ) or
+      shape != get-shape ) ] [ who ]
+end
+
+to-report assert-mutate-chromosome-without-mutation-changes-nothing
+  ; mutate-chromosome is the only place a genotype changes between generations. Handed no chance of
+  ; mutation it must give back exactly what it was given -- the identity case that separates "the
+  ; mutation machinery is switched off" from "the mutation machinery is quietly rewriting alleles".
+  let a-chromosome [ [ "1|" "SVC" "EQL" "TRU" ] [ "2|" "BDS" "EQL" "TRU" ] ]
+  report ( mutate-chromosome a-chromosome 0 ) = a-chromosome
+end
+
 
 to-report assert-simulation-id-is-a-non-empty-string
   report is-string? simulation-id and length simulation-id > 0
@@ -1923,6 +2146,21 @@ to-report assert-solar-status-is-valid
   report solar-status = "DAY" or solar-status = "NIGHT"
 end
 
+to-report assert-population-records-of-different-lengths
+  ; global-update appends to these three records together, inside one `ticks-on-interval?` block,
+  ; and setup empties all three. They can only fall out of step if one append was lost.
+  report ( length plant-abundance-record = length plant-patchiness-record ) and
+  ( length plant-abundance-record = length population-size-record )
+end
+
+to-report assert-ticks-on-interval-matches-an-independent-count
+  ; ticks-on-interval? decides when global-update records and when output-results writes. Compared
+  ; here against the same question worked out by division rather than by remainder.
+  report not member? false ( map [ period ->
+    ( ticks-on-interval? period ) = ( ticks = period * floor ( ticks / period ) ) ] [ 1 2 3 5 7 10 100 ] )
+end
+
+
 
 ; ---------------------------------------------------------------------------------------------------------
 ; GET-UPDATED-VALUE
@@ -2007,6 +2245,14 @@ to-report assert-deterioration-rate-is-negative
   report is-number? deterioration-rate and deterioration-rate <= 0
 end
 
+to-report assert-living-animals-whose-survival-chance-left-the-open-unit-interval
+  ; deteriorate runs get-updated-value on EVERY living animal's survival.chance every timestep, so
+  ; every living animal's survival.chance has passed through it and must be strictly inside zero and
+  ; one. A value of exactly zero or one means something wrote it without going through deteriorate.
+  report min-one-of anima1z with [ survival.chance <= 0 or survival.chance >= 1 ] [ who ]
+end
+
+
 
 ; ---------------------------------------------------------------------------------------------------------
 ; CHECK-MORTALITY
@@ -2017,6 +2263,21 @@ to-report assert-dead-animals-with-an-impossible-death-tick
     ( not is-number? ticks.at.death or ticks.at.death > ticks or ticks.at.death < 0 ) ] [ who ]
 end
 
+to-report assert-fully-decayed-animals-that-are-still-visible-or-carried
+  ; remove-from-environment hides the body, empties its carried items and takes it out of everyone
+  ; else's carried items. All three have to hold for anything marked fully decayed.
+  report min-one-of anima1s with [ fully.decayed and
+    ( hidden? = false or not empty? carried.items or
+      any? anima1s with [ member? myself carried.items ] ) ] [ who ]
+end
+
+to-report assert-fully-decayed-animals-without-a-death-tick
+  ; remove-from-environment backfills ticks.at.death for anything that decayed without a recorded
+  ; death -- the "reaper" path -- so a decayed body always carries a timestamp.
+  report min-one-of anima1s with [ fully.decayed and ticks.at.death = 0 ] [ who ]
+end
+
+
 
 ; ---------------------------------------------------------------------------------------------------------
 ; SET-TO-DEAD
@@ -2026,6 +2287,26 @@ to-report assert-animals-with-a-non-text-cause-of-death
   report min-one-of anima1s with [ not is.alive and not is-string? cause.of.death ] [ who ]
 end
 
+to-report assert-dead-animals-whose-death-group-does-not-match-their-group
+  ; set-to-dead copies group.identity into death.group.identity at the moment of death, and nothing
+  ; moves an animal between groups afterwards.
+  report min-one-of anima1s with [ not is.alive and not fully.decayed and
+    death.group.identity != group.identity ] [ who ]
+end
+
+to-report assert-living-animals-carrying-death-records
+  ; Only set-to-dead and remove-from-environment write these, so a living animal has none of them.
+  report min-one-of anima1z with [ ticks.at.death != 0 or death.group.size != 0 ] [ who ]
+end
+
+to-report assert-animals-blaming-a-living-mother
+  ; set-to-dead writes "Mother has died." into the cause.of.death of the dying animal's offspring.
+  ; Nothing brings a mother back, so an animal carrying that line cannot have a living mother.
+  report min-one-of anima1z with [ cause.of.death = "Mother has died." and
+    my.mother != nobody and [ is.alive ] of my.mother ] [ who ]
+end
+
+
 
 ; ---------------------------------------------------------------------------------------------------------
 ; UPDATE-APPEARANCE
@@ -2034,6 +2315,22 @@ end
 to-report assert-all-individuals-body-size-between-0-and-1
   report min-one-of anima1z with [ size > 1 or size < 0 ] [ who ]
 end
+
+to-report assert-animals-whose-size-does-not-match-their-body-size
+  ; update-appearance runs for every animal every timestep and sets size to body.size. Animals that
+  ; ran body-size afterwards are left out -- their displayed size is legitimately one timestep behind.
+  report min-one-of anima1z with [ not last-actions-include "body-size" and
+    precision size 6 != precision body.size 6 ] [ who ]
+end
+
+to-report assert-animals-whose-color-does-not-match-their-shade-and-group
+  ; update-appearance derives color from group.identity and body.shade by exactly this formula.
+  ; Animals that changed shade or group after it ran are left out for the same reason as above.
+  report min-one-of anima1z with [ not last-actions-include "body-shade" and
+    not last-actions-include "joined-group" and not last-actions-include "left-group" and
+    color != round ( wrap-color group.identity + 5 - ( 10 ^ body.shade ) ) ] [ who ]
+end
+
 
 
 ; ---------------------------------------------------------------------------------------------------------
@@ -2048,6 +2345,19 @@ to-report assert-all-male-individuals-triangle-shaped
   report min-one-of anima1z with [ age.in.ticks > 0 and biological.sex = "male" and not member? "triangle" shape ] [ who ]
 end
 
+to-report assert-animals-whose-shape-disagrees-with-their-signals
+  ; get-shape ends the shape name with one letter per signal that is on: "a" yellow, "b" red, "c"
+  ; blue. update-appearance rebuilds the shape from get-shape every timestep, so the letters have to
+  ; match the three flags -- for animals whose signals did not change after that ran.
+  ;
+  ; This is the edge night-and-day was built to make visible (Guide Table S10, section 7.2), checked
+  ; here without a person watching the display.
+  report min-one-of anima1z with [
+    not last-actions-include "yellow-signal" and not last-actions-include "red-signal" and
+    not last-actions-include "blue-signal" and my-shape-letters != my-signal-letters ] [ who ]
+end
+
+
 
 ; ---------------------------------------------------------------------------------------------------------
 ; UPDATE-ENERGY
@@ -2059,6 +2369,24 @@ to-report assert-animals-with-negative-energy-totals
   report min-one-of anima1z with [ total.energy.gains < 0 or total.energy.cost < 0 or
     foraging.gains < 0 or energy.gains.this.timestep < 0 or energy.cost.this.timestep < 0 ] [ who ]
 end
+
+to-report assert-animals-whose-timestep-energy-exceeds-their-lifetime-energy
+  ; update-energy adds to the lifetime total and this timestep's total in the same breath, so
+  ; this timestep can never hold more than the lifetime that contains it.
+  report min-one-of anima1z with [
+    energy.gains.this.timestep > total.energy.gains + 0.000001 or
+    energy.cost.this.timestep > total.energy.cost + 0.000001 ] [ who ]
+end
+
+to-report assert-animals-out-of-energy-without-a-cause-of-death
+  ; update-energy records a cause of death the moment an animal's supply lands on exactly zero.
+  ; Checked only for animals that actually moved energy this timestep, since a gestatee that has
+  ; never eaten sits at zero without update-energy ever having run for it.
+  report min-one-of anima1z with [ energy.supply = 0 and
+    ( energy.cost.this.timestep > 0 or energy.gains.this.timestep > 0 ) and
+    ( cause.of.death = "" or cause.of.death = " " ) ] [ who ]
+end
+
 
 
 ; ---------------------------------------------------------------------------------------------------------
@@ -2130,6 +2458,54 @@ to-report assert-animals-deciding-on-unknown-actions
     length filter [ v -> not member? ( item 2 v ) known ] decision.vectors > 0 ] [ who ]
 end
 
+to-report assert-animals-deciding-on-actions-do-actions-cannot-perform
+  ; Stricter than the check above. That one accepts any name in the sta2us genotype lexicon; this one
+  ; accepts only the names do-actions actually dispatches. The difference matters because
+  ; pay-for-decision deducts the energy BEFORE the dispatch, so a decision naming anything else is
+  ; paid for in full and then does nothing at all.
+  let dispatched verification-dispatched-actions
+  report min-one-of anima1z with [
+    length filter [ v -> not member? ( item 2 v ) dispatched ] decision.vectors > 0 ] [ who ]
+end
+
+to-report assert-completed-actions-that-are-malformed
+  ; complete-action writes one four-item record: the actor, the target, the action name, the cost.
+  ; Every consumer of actions.completed -- this suite included -- reads those positions by number.
+  report min-one-of anima1z with [
+    length filter [ vector -> not is-list? vector or length vector != 4 or item 0 vector != self or
+      not is-string? ( item 2 vector ) or not is-number? ( item 3 vector ) ] actions.completed > 0 ] [ who ]
+end
+
+to-report assert-completed-actions-missing-from-the-global-record
+  ; complete-action writes every action twice: once to the actor's own actions.completed and once to
+  ; the global actions-completed-this-timestep, which is what every call-count check in this suite
+  ; counts. If the two disagree, those counts are measuring something other than what happened.
+  report min-one-of anima1z with [
+    length filter [ vector ->
+      not member? vector actions-completed-this-timestep ] actions.completed > 0 ] [ who ]
+end
+
+to-report assert-completed-actions-with-no-matching-decision
+  ; Energy leaves an animal through pay-for-decision, which only ever pays a decision the animal
+  ; itself holds -- whether do-actions pays it or the other party's get-action-cost-of does. So an
+  ; action that cost energy must have a decision of the same name and amount behind it. Restricted
+  ; to the actions whose record carries the decision's own name and cost; see
+  ; verification-directly-paid-actions for the three that do not and why.
+  report min-one-of anima1z with [
+    length filter [ vector -> member? ( item 2 vector ) verification-directly-paid-actions and
+      item 3 vector != 0 and not my-decisions-cover vector ] actions.completed > 0 ] [ who ]
+end
+
+to-report assert-trait-actions-without-a-known-variable
+  ; Guards the table my-trait-value-for keeps: every action name the trait checks pass in has to map
+  ; to a variable there, or the check quietly passes by looking at nothing at all.
+  if ( not any? anima1z ) [ report [] ]
+  let representative first sort anima1z
+  report filter [ action-name ->
+    [ my-trait-value-for action-name ] of representative = -1 ] verification-trait-actions
+end
+
+
 to-report assert-animals-with-malformed-decision-vectors
   ; do-actions reads item 1 (target), 2 (action), 3 (cost) and 4 (done) out of every decision vector
   ; and pay-for-decision rewrites item 4, so the shape of these five-item lists is load-bearing for
@@ -2198,20 +2574,38 @@ to-report assert-individuals-hidden-not-seen-by-others
   report min-one-of anima1z with [ life.history != "gestatee" and hidden? and member? self ( reduce sentence [my.environment] of other anima1z ) ] [ who ]
 end
 
+to-report assert-gestatees-that-changed-their-hidden-flag
+  ; hide updates hidden.chance for everyone but only flips hidden? for non-gestatees: a gestatee is
+  ; hidden because it is inside its mother, and hide must not be able to reveal it.
+  report min-one-of anima1z with [ life.history = "gestatee" and
+    ( my-last-switch "is-hidden" "not-hidden" ) != "none" ] [ who ]
+end
+
+
 
 ; ---------------------------------------------------------------------------------------------------------
 ; REST
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-no-one-resting-and-performing-actions-only-done-when-not-resting
+  ; do-actions splits its dispatch in two: the actions in this list are performed only when the
+  ; animal is not resting, and everything else (hide, rest and the trait subroutines) can be done
+  ; either way. Animals that ran rest this timestep are left out -- rest may have set the flag after
+  ; the action.
+  ;
+  ; CORRECTED 2026-09-12, three names: "hide" was in this list, but do-actions dispatches hide in the
+  ; branch that runs whether or not an animal is resting, so a resting animal hiding was a legitimate
+  ; state being reported as a fault; "hurt" and "move-away-from" are decision names that no
+  ; completed-action record ever carries -- the records are "attack" and "move-toward" -- so those
+  ; two entries could never match anything.
   report min-one-of anima1z with [ is.resting and not last-actions-include "rest" 
-    and ( last-actions-include "move-toward" or last-actions-include "move-away-from" or last-actions-include "turn-right" 
+    and ( last-actions-include "move-toward" or last-actions-include "turn-right" 
       or last-actions-include "turn-left" or last-actions-include "go-forward" or last-actions-include "set-heading" 
-      or last-actions-include "set-heading-random" or last-actions-include "hide" or last-actions-include "supply-to" 
+      or last-actions-include "set-heading-random" or last-actions-include "supply-to" 
       or last-actions-include "demand-from" or last-actions-include "eat" or last-actions-include "join" 
       or last-actions-include "leave" or last-actions-include "recruit" or last-actions-include "expel" 
       or last-actions-include "pick-up" or last-actions-include "put-down" or last-actions-include "cling-to" 
-      or last-actions-include "squirm-from" or last-actions-include "help" or last-actions-include "hurt" or last-actions-include "mate-with" ) ] [ who ]
+      or last-actions-include "squirm-from" or last-actions-include "help" or last-actions-include "attack" or last-actions-include "mate-with" ) ] [ who ]
 end
 
 
@@ -2384,6 +2778,34 @@ end
 to-report assert-animals-with-negative-distance-travelled
   report min-one-of anima1z with [ distance.traveled < 0 ] [ who ]
 end
+
+to-report assert-animals-that-moved-forward-without-clearing-their-magnitudes
+  ; go-forward resets x.magnitude and y.magnitude to zero after moving. If the last thing an animal
+  ; did to its heading this timestep was go forward, both magnitudes must still be zero.
+  report min-one-of anima1z with [ not empty? my-last-heading-action and
+    member? ( item 2 my-last-heading-action ) [ "went-forward" "went-backward" ] and
+    ( x.magnitude != 0 or y.magnitude != 0 ) ] [ who ]
+end
+
+to-report assert-animals-with-magnitudes-that-are-not-numbers
+  ; move-toward and set-heading-random accumulate into these two and then hand them to atan.
+  report min-one-of anima1z with [ not is-number? x.magnitude or not is-number? y.magnitude ] [ who ]
+end
+
+to-report assert-animals-whose-heading-does-not-follow-their-only-heading-action
+  ; set-heading is the one heading subroutine whose result is fully determined: heading becomes
+  ; cost * 360, wrapped into [0, 360). Checked only for animals whose LAST heading action this
+  ; timestep was set-heading, since a later turn or move would legitimately overwrite it.
+  report min-one-of anima1z with [ not empty? my-last-heading-action and
+    item 2 my-last-heading-action = "set-heading" and
+    precision heading 3 != precision ( heading-from-cost ( item 3 my-last-heading-action ) ) 3 ] [ who ]
+end
+
+to-report heading-from-cost [ cost ]
+  let raw cost * 360
+  report raw - ( 360 * floor ( raw / 360 ) )
+end
+
 
 to-report assert-gestatees-not-move-forward
   report min-one-of anima1z with [ life.history = "gestatee" and my-actions-include "went-forward" ] [ who ]
@@ -2612,6 +3034,17 @@ to-report assert-adults-with-out-of-range-tracking-values
     adult.day.perception < 0 or adult.day.perception > 1 or adult.night.perception < 0 or adult.night.perception > 1 ) ] [ who ]
 end
 
+to-report assert-adults-born-here-without-any-adult-tracking-values
+  ; update-to-adult copies fifteen live values into the adult.* tracking variables the moment an
+  ; animal reaches adulthood, and get-updated-value never returns exactly zero. So an adult that grew
+  ; up during this run with every one of these still at zero never had update-to-adult run for it.
+  ; Imported adults are left out -- their tracking values come from the population file.
+  report min-one-of anima1z with [ born.in.simulation and life.history = "adult" and
+    adult.survival.chance = 0 and adult.body.size = 0 and adult.hidden.chance = 0 and
+    adult.conception.chance = 0 and adult.visual.range = 0 ] [ who ]
+end
+
+
 to-report assert-all-adult-females-one-fertility-options
   report min-one-of anima1z with [ life.history = "adult" and biological.sex = "female" and 
     (fertility.status != "cycling" and fertility.status != "pregnant" and fertility.status != "lactating") ] [ who ]
@@ -2720,6 +3153,14 @@ to-report assert-animals-whose-solitary-flag-disagrees
   report min-one-of anima1z with [ solitary? = ( count anima1z with [ group.identity = [ group.identity ] of myself ] > 1 ) ] [ who ]
 end
 
+to-report assert-animals-whose-group-transfer-history-omits-their-group
+  ; join-group appends the new group to group.transfers.history in the same block that sets
+  ; group.identity, so for an animal that joined this timestep the last entry is its current group.
+  report min-one-of anima1z with [ last-actions-include "joined-group" and
+    ( empty? group.transfers.history or last group.transfers.history != group.identity ) ] [ who ]
+end
+
+
 to-report assert-animals-with-a-non-numeric-group
   ; Every group-level result in results.nls groups animals by this value.
   report min-one-of anima1z with [ not is-number? group.identity ] [ who ]
@@ -2815,6 +3256,27 @@ to-report assert-animals-whose-carried-status-disagrees
   ; so it must agree with them.
   report min-one-of anima1z with [ is-not-carried? = any? anima1s with [ member? myself carried.items ] ] [ who ]
 end
+
+to-report assert-animals-whose-foraging-gains-exceed-their-energy-gains
+  ; receive-from only records a foraging gain after update-energy has already credited the same
+  ; amount, so this timestep's foraging can never be more than this timestep's total energy gain.
+  report min-one-of anima1z with [
+    foraging.gains.this.timestep > energy.gains.this.timestep + 0.000001 ] [ who ]
+end
+
+to-report assert-animals-whose-lifetime-foraging-is-below-this-timesteps
+  ; The two foraging counters are written together, one cumulative and one cleared each timestep.
+  report min-one-of anima1z with [
+    foraging.gains.this.timestep > foraging.gains + 0.000001 ] [ who ]
+end
+
+to-report assert-young-animals-recording-foraging-gains
+  ; receive-from records foraging only for juveniles and adults. Nursing is energy, not foraging.
+  report min-one-of anima1z with [
+    ( life.history = "gestatee" or life.history = "infant" ) and
+    foraging.gains.this.timestep > 0 ] [ who ]
+end
+
 
 to-report assert-individuals-not-carrying-nobody-items
   report min-one-of anima1z with [ member? nobody carried.items ] [ who ]
@@ -2987,6 +3449,32 @@ to-report assert-relatedness-with-self-is-one
   report [ relatedness-with self ] of first sort anima1z = 1
 end
 
+to-report assert-animals-whose-identity-chromosomes-are-not-ten-loci
+  ; relatedness-with walks ten loci of identity.I and identity.II without checking their length, so a
+  ; chromosome of any other length either throws or silently compares the wrong loci -- and every
+  ; kin-based cost in aid and harm is decided by its answer.
+  report min-one-of anima1s with [ length identity.I != 10 or length identity.II != 10 ] [ who ]
+end
+
+to-report assert-animals-with-negative-relatedness-accounting
+  ; aid and harm sort the energy they moved into one of five relatedness buckets, always adding a
+  ; positive amount, so no bucket can fall below zero.
+  report min-one-of anima1z with [
+    whole.related.help.cost < 0 or half.related.help.cost < 0 or fourth.related.help.cost < 0 or
+    eighth.related.help.cost < 0 or not.related.help.cost < 0 or
+    whole.related.attack.cost < 0 or half.related.attack.cost < 0 or
+    fourth.related.attack.cost < 0 or eighth.related.attack.cost < 0 or
+    not.related.attack.cost < 0 ] [ who ]
+end
+
+to-report assert-pregnant-females-without-a-conception-record
+  ; conceive-with appends one entry to conceptions.history for every offspring it creates, in the
+  ; same block that sets the mother to pregnant.
+  report min-one-of anima1z with [ last-actions-include "conceive-with" and
+    fertility.status = "pregnant" and empty? conceptions.history ] [ who ]
+end
+
+
 to-report assert-the-only-males-can-conceive-with-adults
   report min-one-of anima1z with [ biological.sex = "male" and life.history != "adult" and my-actions-include "conceive-with" ] [ who ]
 end
@@ -3037,6 +3525,28 @@ to-report assert-animals-without-identity-chromosomes
   report min-one-of anima1z with [ not is-string? identity.I or not is-string? identity.II or
     length identity.I < 10 or length identity.II < 10 ] [ who ]
 end
+
+to-report assert-animals-whose-mother-identity-does-not-match-their-mother
+  ; initialize-from-parents sets mother.identity from the mother it also stores in my.mother, and
+  ; data.nls resolves the same pair on import. The two must point at the same animal.
+  report min-one-of anima1z with [ my.mother != nobody and
+    mother.identity != [ my.identity ] of my.mother ] [ who ]
+end
+
+to-report assert-animals-born-here-without-parent-identities
+  ; initialize-from-parents fills both parent identities for every animal born during a run.
+  report min-one-of anima1z with [ born.in.simulation and
+    ( mother.identity = "" or father.identity = "" or
+      mother.identity = 0 or father.identity = 0 ) ] [ who ]
+end
+
+to-report assert-new-gestatees-whose-natal-group-is-not-their-group
+  ; initialize-from-parents copies the mother's group into group.identity and then into
+  ; natal.group.identity, so on the timestep an animal is conceived the two have to agree.
+  report min-one-of anima1z with [ born.in.simulation and life.history = "gestatee" and
+    ticks.at.conception = ticks and natal.group.identity != group.identity ] [ who ]
+end
+
 
 to-report assert-calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions
   if not profiler-window-is-valid? [ report "skipped" ]
@@ -3122,6 +3632,37 @@ to-report assert-sta2us-codon-exists-rejects-nonsense
   report not sta2us-codon-exists "this-is-not-a-codon"
 end
 
+to-report assert-first-string-is-part-of-last-accepts-a-contained-string
+  ; Every codon that is not a literal action name reaches import through this reporter: it asks
+  ; whether every character of the first string appears somewhere in the second.
+  report first-string-is-part-of-last? "abc" "zabcz"
+end
+
+to-report assert-first-string-is-part-of-last-rejects-an-extra-character
+  report not first-string-is-part-of-last? "abcq" "abc"
+end
+
+to-report assert-first-string-is-part-of-last-ignores-blanks
+  ; Blanks are skipped on purpose -- genotype files are padded with them.
+  report first-string-is-part-of-last? "a b" "ab"
+end
+
+to-report assert-first-string-is-part-of-last-accepts-non-string-input
+  ; A numeric codon reaches this reporter from the import path and must not throw.
+  report first-string-is-part-of-last? 5 "abc"
+end
+
+to-report assert-sta2us-actions-that-do-actions-cannot-perform
+  ; Every codon in the sta2us lexicon becomes a decision named by sta2us-get-action. A name that
+  ; do-actions does not dispatch is still paid for -- pay-for-decision deducts the energy before the
+  ; dispatch -- and then does nothing at all. "do-nothing" is the one name expected here: spending a
+  ; turn is what it is for.
+  report remove-duplicates filter [ action-name ->
+    not member? action-name verification-dispatched-actions ]
+  ( map [ action-code -> sta2us-get-action action-code ] action-code-list )
+end
+
+
 
 ;====================================================================================================================================================
 ; ASSERTION SUBROUTINES: gat3s.nls
@@ -3140,6 +3681,29 @@ end
 to-report assert-gat3s-codon-exists-rejects-nonsense
   report not gat3s-codon-exists "this-is-not-a-codon"
 end
+
+to-report assert-codons-that-are-not-three-characters
+  ; read-code walks the genotype in fixed three-character codons.
+  report filter [ codon -> not is-string? codon or length codon != 3 ]
+  ( sentence gate-codons action-codons operation-codons reporter-codons )
+end
+
+to-report assert-codons-that-mean-two-things
+  ; gat3s-codon-exists searches the four lexicons as one list, so a codon that appears in more than
+  ; one of them resolves to whichever list comes first and the other meaning is unreachable.
+  let all-codons ( sentence gate-codons action-codons operation-codons reporter-codons )
+  report filter [ codon -> length filter [ other -> other = codon ] all-codons > 1 ]
+  remove-duplicates all-codons
+end
+
+to-report assert-gat3s-actions-that-do-actions-cannot-perform
+  ; The same test as for sta2us, against the gat3s lexicon: every action codon becomes a decision
+  ; named by g8tes-get-action, and a name do-actions does not dispatch is paid for and dropped.
+  report remove-duplicates filter [ action-name ->
+    not member? action-name verification-dispatched-actions ]
+  ( map [ codon -> g8tes-get-action codon ] action-codons )
+end
+
 
 
 ;====================================================================================================================================================
@@ -3308,6 +3872,37 @@ to-report assert-imported-dead-count
   report count anima1s with [ not is.alive ]
 end
 
+to-report assert-animals-with-a-non-boolean-flag
+  ; Twelve columns of the population file are true or false. import-population writes each one
+  ; straight into its variable, and everything downstream branches on them without checking the type
+  ; it got: a string "true" is truthy to no NetLogo test at all.
+  report min-one-of anima1s with [
+    not is-boolean? is.alive or not is-boolean? hidden? or not is-boolean? is.resting or
+    not is-boolean? fully.decayed or not is-boolean? yellow.signal or not is-boolean? red.signal or
+    not is-boolean? blue.signal or not is-boolean? solitary? or not is-boolean? born.in.simulation or
+    not is-boolean? mother.initiated.birth or not is-boolean? mother.initiated.weaning or
+    not is-boolean? take.measurements ] [ who ]
+end
+
+to-report assert-animals-with-a-malformed-parent-identity
+  ; my.identity, mother.identity and father.identity are what the whole kinship record is keyed on --
+  ; every history list in results.nls is a list of these.
+  report min-one-of anima1s with [
+    ( not is-number? my.identity and not is-string? my.identity ) or
+    ( not is-number? mother.identity and not is-string? mother.identity ) or
+    ( not is-number? father.identity and not is-string? father.identity ) ] [ who ]
+end
+
+to-report assert-animals-with-a-non-numeric-natal-group
+  ; The group columns are written once, at birth or at import, and read back as the animal's origin
+  ; and end point in every results file.
+  report min-one-of anima1s with [
+    not is-number? group.identity or not is-number? natal.group.identity or
+    not is-number? natal.group.size or not is-number? death.group.identity or
+    not is-number? death.group.size ] [ who ]
+end
+
+
 to-report assert-outside-world-count
   report count anima1s with [ patch-here = nobody ]
 end
@@ -3384,6 +3979,128 @@ end
 to-report my-actions-include [ input ]
   report length filter [ vector -> item 0 vector = self and item 2 vector = input ] (reduce sentence [actions.completed] of anima1z) > 0 
 end
+
+to-report verification-dispatched-actions
+  ; The action names do-actions actually dispatches, in the order they appear there. This is the
+  ; oracle the two genotype lexicons are checked against -- regenerate it from do-actions whenever
+  ; an action is added or renamed.
+  report [ "move-toward" "move-away-from" "turn-right" "turn-left" "go-forward" "set-heading"
+    "set-heading-random" "eat" "join" "leave" "recruit" "expel" "pick-up" "put-down" "cling-to"
+    "squirm-from" "help" "attack" "mate-with" "hide" "rest" "survival-chance" "body-size"
+    "body-shade" "visual-range" "visual-angle" "day-perception" "night-perception"
+    "conception-chance" "bite-capacity" "mutation-chance" "sex-ratio" "litter-size" "yellow-signal"
+    "red-signal" "blue-signal" "check-infancy" "check-birth" "check-juvenility" "check-weaning"
+    "check-adulthood" "supply-to" "demand-from" ]
+end
+
+to-report verification-directly-paid-actions
+  ; The actions whose completed record carries the same name and the same cost as the decision that
+  ; paid for it, so the two can be matched one to one. Left out on purpose: "turn" (turn-right
+  ; records a name the decision never used), "move-toward" (move-away-from records it with the sign
+  ; flipped) and "survival-chance" (aid and harm call it with an amount no decision of the receiving
+  ; animal's ever named).
+  report [ "body-size" "body-shade" "visual-range" "visual-angle" "day-perception" "night-perception"
+    "conception-chance" "bite-capacity" "mutation-chance" "sex-ratio" "litter-size" "go-forward"
+    "set-heading" "set-heading-random" "hide" "rest" "yellow-signal" "red-signal" "blue-signal"
+    "check-infancy" "check-birth" "check-juvenility" "check-weaning" "check-adulthood" "eat"
+    "supply-to" "demand-from" "join" "leave" "recruit" "expel" "pick-up" "put-down" "cling-to"
+    "squirm-from" "help" "attack" "mate-with" ]
+end
+
+to-report verification-trait-actions
+  ; The action record that marks each trait subroutine's write, paired with my-trait-value-for below.
+  report [ "survival-chance" "body-size" "body-shade" "visual-range" "visual-angle" "day-perception"
+    "night-perception" "conception-chance" "bite-capacity" "mutation-chance" "sex-ratio"
+    "litter-size" "yellow-signal" "red-signal" "blue-signal" "hide" "update-infancy-chance"
+    "update-birthing-chance" "update-juvenility-chance" "update-weaning-chance" "check-adulthood" ]
+end
+
+to-report my-trait-value-for [ action-name ]
+  ; The variable each trait subroutine writes, keyed by the action name that subroutine RECORDS.
+  ; Reports -1 for a name it does not know, which assert-trait-actions-without-a-known-variable
+  ; surfaces rather than letting the trait checks pass by looking at nothing.
+  report ( ifelse-value
+    ( action-name = "survival-chance" ) [ survival.chance ]
+    ( action-name = "body-size" ) [ body.size ]
+    ( action-name = "body-shade" ) [ body.shade ]
+    ( action-name = "visual-range" ) [ visual.range ]
+    ( action-name = "visual-angle" ) [ visual.angle ]
+    ( action-name = "day-perception" ) [ day.perception ]
+    ( action-name = "night-perception" ) [ night.perception ]
+    ( action-name = "conception-chance" ) [ conception.chance ]
+    ( action-name = "bite-capacity" ) [ bite.capacity ]
+    ( action-name = "mutation-chance" ) [ mutation.chance ]
+    ( action-name = "sex-ratio" ) [ sex.ratio ]
+    ( action-name = "litter-size" ) [ litter.size ]
+    ( action-name = "yellow-signal" ) [ yellow.chance ]
+    ( action-name = "red-signal" ) [ red.chance ]
+    ( action-name = "blue-signal" ) [ blue.chance ]
+    ( action-name = "hide" ) [ hidden.chance ]
+    ( action-name = "update-infancy-chance" ) [ infancy.chance ]
+    ( action-name = "update-birthing-chance" ) [ birthing.chance ]
+    ( action-name = "update-juvenility-chance" ) [ juvenility.chance ]
+    ( action-name = "update-weaning-chance" ) [ weaning.chance ]
+    ( action-name = "check-adulthood" ) [ adulthood.chance ]
+    [ -1 ] )
+end
+
+to-report my-last-switch [ on-action off-action ]
+  ; "on", "off" or "none": which of a subroutine's two outcome records this animal completed most
+  ; recently this timestep. actions.completed is appended in order, so the last match is the latest.
+  let switches filter [ vector ->
+    item 2 vector = on-action or item 2 vector = off-action ] actions.completed
+  report ( ifelse-value
+    ( empty? switches ) [ "none" ]
+    ( item 2 last switches = on-action ) [ "on" ]
+    [ "off" ] )
+end
+
+to-report my-flag-for [ on-action ]
+  ; The boolean each of those outcome pairs sets.
+  report ( ifelse-value
+    ( on-action = "yellow-signal-on" ) [ yellow.signal ]
+    ( on-action = "red-signal-on" ) [ red.signal ]
+    ( on-action = "blue-signal-on" ) [ blue.signal ]
+    ( on-action = "is-hidden" ) [ hidden? ]
+    ( on-action = "is-resting" ) [ is.resting ]
+    [ "unknown" ] )
+end
+
+to-report my-signal-letters
+  ; The letters get-shape appends for the signals that are on.
+  let a ifelse-value yellow.signal [ "a" ] [ "" ]
+  let b ifelse-value red.signal [ "b" ] [ "" ]
+  let c ifelse-value blue.signal [ "c" ] [ "" ]
+  report ( word a b c )
+end
+
+to-report my-shape-letters
+  ; The signal letters actually on the shape. get-shape builds the name as base shape, then three
+  ; digits, then the letters -- and "triangle" is eight characters, "circle" six.
+  let prefix-length ( ifelse-value ( biological.sex = "male" ) [ 8 ] [ 6 ] ) + 3
+  report ifelse-value ( is-string? shape and length shape > prefix-length )
+  [ substring shape prefix-length ( length shape ) ]
+  [ "" ]
+end
+
+to-report my-last-heading-action
+  ; The last action this animal completed that set its heading or cleared its magnitudes, as a whole
+  ; action record, or [] if it did none. move-away-from records "move-toward"; turn-left and
+  ; turn-right both record "turn"; go-forward records "went-forward" or "went-backward".
+  let movers filter [ vector -> member? ( item 2 vector )
+    [ "move-toward" "set-heading" "set-heading-random" "turn" "went-forward" "went-backward" ] ]
+  actions.completed
+  report ifelse-value ( empty? movers ) [ [] ] [ last movers ]
+end
+
+to-report my-decisions-cover [ action-vector ]
+  ; True when this animal holds a decision of the same name and amount as a completed action -- the
+  ; decision pay-for-decision must have charged it for.
+  report length filter [ decision ->
+    item 2 decision = item 2 action-vector and
+    precision ( item 3 decision ) 6 = precision ( item 3 action-vector ) 6 ] decision.vectors > 0
+end
+
 
 to-report last-actions-include [ input ]
   report length filter [ vector -> item 2 vector = input ] actions.completed > 0 
