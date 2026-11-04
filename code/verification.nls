@@ -1566,7 +1566,6 @@ to run-runtime-verification-main
   add-to-runtime-log  "make-decisions"          "no-male-individuals-can-see-gestatee"                      nobody    (assert-no-male-individuals-can-see-gestatee)
   add-to-runtime-log  "make-decisions"          "no-female-individuals-can-see-gestatee-isnt-own-offspring" nobody    (assert-no-female-individuals-can-see-gestatee-isnt-own-offspring)
   add-to-runtime-log  "make-decisions"          "decision-vectors-are-well-formed"                          nobody    (assert-animals-with-malformed-decision-vectors)
-  add-to-runtime-log  "make-decisions"          "decisions-only-name-actions-the-model-can-perform"         nobody    (assert-animals-deciding-on-unknown-actions)
   add-to-runtime-log  "make-decisions"          "decisions-only-name-actions-do-actions-dispatches"         nobody    (assert-animals-deciding-on-actions-do-actions-cannot-perform)
 
   ; ---------- DO-ACTIONS ----------
@@ -2701,19 +2700,11 @@ end
 ; MAKE-DECISIONS
 ; ---------------------------------------------------------------------------------------------------------
 
-to-report assert-animals-deciding-on-unknown-actions
-  ; A decision whose action name do-actions does not recognize is paid for and then silently does
-  ; nothing -- the energy is spent either way.
-  let known action-code-list
-  report min-one-of anima1z with [
-    length filter [ v -> not member? ( item 2 v ) known ] decision.vectors > 0 ] [ who ]
-end
-
 to-report assert-animals-deciding-on-actions-do-actions-cannot-perform
-  ; Stricter than the check above. That one accepts any name in the sta2us genotype lexicon; this one
-  ; accepts only the names do-actions actually dispatches. The difference matters because
-  ; pay-for-decision deducts the energy BEFORE the dispatch, so a decision naming anything else is
-  ; paid for in full and then does nothing at all.
+  ; Accepts only the names do-actions actually dispatches, not every name in the sta2us genotype
+  ; lexicon, because action-code-list has `hurt` and `kick-out` but not `attack` or `expel`. This
+  ; matters because pay-for-decision deducts the energy BEFORE the dispatch, so a decision naming
+  ; anything else is paid for in full and then does nothing at all.
   let dispatched verification-dispatched-actions
   report min-one-of anima1z with [
     length filter [ v -> not member? ( item 2 v ) dispatched ] decision.vectors > 0 ] [ who ]
