@@ -167,6 +167,9 @@ turtles-own [
   my.environment                   ; Collection of current objects in individual's environment
   decision.vectors                 ; List of current decisions that the individual has made
   actions.completed                ; Record of current actions that the individual has taken
+  decision.vectors.index           ; decision.vectors by target; see get-action-cost-of
+  actions.completed.index          ; Costs in actions.completed by target and action; see get-action-cost-of
+  times.asked                      ; Times get-action-cost-of has asked about this individual this timestep
 
   ; --------------------------------------------------------------------------------------------------------
   ; TRACKING VARIABLES FOR USERS ONLY - HIDDEN FROM ALL INDIVIDUALS
@@ -1191,6 +1194,7 @@ to animals-update
       set energy.cost.this.timestep 0
       set my.environment []
       set decision.vectors []
+      clear-cost-indexes
       set actions.completed []                                      ; Clear memory from the previous timestep.
       set age.in.ticks age.in.ticks + 1                             ; Advance the individual's age by one timestep.
 
@@ -1280,6 +1284,7 @@ to set-to-dead
   set label "x"                                                ; Visually display that anima1 has died.
   set my.environment []                                        ; Clear all active records.
   set decision.vectors []
+  clear-cost-indexes
   set actions.completed []
   ask anima1s with
   [ my.mother = [my.identity] of myself and is.alive ] [       ; Update probable future cause of death of
@@ -1779,12 +1784,14 @@ to-report pay-for-decision [ vector ]
     let new-vector lput true but-last vector                   ; Update this decision in the caller's
     let vector-index position vector decision.vectors          ; decision.vectors to be marked as
     if ( is-number? vector-index ) [                           ; having been acted upon.
-      set decision.vectors                                     ; This ensures that the same decision
-      sentence                                                 ; will not be acted upon twice. (The same
-      ( sublist decision.vectors 0 vector-index )              ; list as remove-item gives, without copying
-      ( sublist decision.vectors ( vector-index + 1 ) length decision.vectors ) ; all of it.)
+      set decision.vectors ifelse-value ( vector-index = 0 )   ; This ensures that the same decision
+      [ but-first decision.vectors ]                           ; will not be acted upon twice. (The same
+      [ sentence                                               ; list as remove-item gives, without copying
+        ( sublist decision.vectors 0 vector-index )            ; all of it.)
+        ( sublist decision.vectors ( vector-index + 1 ) length decision.vectors ) ]
       set decision.vectors
-      lput new-vector decision.vectors ]]
+      lput new-vector decision.vectors
+      update-decision-index vector new-vector ]]
   report passes-energy-check                                   ; Report whether the energy check passed,
                                                                ; therby allowing the decision to be acted upon.
 end
@@ -1815,10 +1822,9 @@ end
 to-report get-action-cost-of [ target action-name ]
 
   let not-done-decisions filter [ vector ->                    ; Identify any decisions that the target
-    item 1 vector = self and                                   ; has that is targeting the caller,
-    item 2 vector = action-name and                            ; same name as the input value,
-    item 4 vector = false ]                                    ; and is unfinished.
-  [decision.vectors] of target
+    item 2 vector = action-name and                            ; has that is targeting the caller,
+    item 4 vector = false ]                                    ; same name as the input value,
+  [ decisions-targeting myself ] of target                     ; and is unfinished.
 
   ask target [                                                 ; The target updates these decisions to
     foreach not-done-decisions [ vector ->                     ; completed actions if they have sufficient
@@ -1828,14 +1834,79 @@ to-report get-action-cost-of [ target action-name ]
         ( item 2 vector )
         ( item 3 vector ) ]]]
 
-  let action-cost sum
-  map [ vector -> item 3 vector ]                              ; Get total cost from target for all
-  filter [ vector ->                                           ; of its completed actions that
-    item 1 vector = self and                                   ; both target the caller
-    item 2 vector = action-name ]                              ; and share the same name as the input value.
-  [ actions.completed ] of target
+  report [ completed-cost-toward myself action-name ] of target ; Get total cost from target for all of its
+                                                               ; completed actions that both target the caller
+                                                               ; and share the same name as the input value.
+end
 
-  report action-cost                                           ; Report this cost.
+; ------------------------------------------------------------------------------------------------------------------- ;
+;
+; INDEX DECISIONS AND COMPLETED ACTIONS BY TARGET
+;
+; get-action-cost-of runs for every interaction, so scanning all of an individual's decisions and completed actions
+; each time slows down with the square of the population. The first few times an individual is asked in a timestep
+; the lists are scanned; after that, it uses tables built from them. decision.vectors.index holds, for each other
+; individual it aims at, its decisions aimed at that individual, in list order. actions.completed.index holds the costs
+; of its completed actions, added in list order, for each target and action name. pay-for-decision and complete-action
+; keep the tables in step, and clear-cost-indexes empties them whenever the lists are cleared.
+;
+; ENTRY:  'caller' is the individual asking; 'action-name' the name of the action.
+;
+; EXIT:   The same decisions, or the same sum, that scanning the lists gives.
+;
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to clear-cost-indexes
+  set decision.vectors.index 0
+  set actions.completed.index 0
+  set times.asked 0
+end
+
+to-report decisions-targeting [ caller ]
+  set times.asked times.asked + 1
+  if ( caller = self or times.asked < 4 )                      ; An individual aims many decisions at itself,
+  [ report filter [ vector ->                                  ; so those are left out of the index.
+    item 1 vector = caller ] decision.vectors ]
+  if ( decision.vectors.index = 0 ) [
+    let index new-empty-table
+    foreach decision.vectors [ vector ->
+      let target item 1 vector
+      if ( is-turtle? target and target != self ) [
+        let key [who] of target
+        table:put index key lput vector table:get-or-default index key [] ] ]
+    set decision.vectors.index index ]
+  report table:get-or-default decision.vectors.index [who] of caller []
+end
+
+to update-decision-index [ old-vector new-vector ]
+  let target item 1 new-vector
+  if ( decision.vectors.index != 0 and is-turtle? target and target != self ) [
+    let index decision.vectors.index
+    let key [who] of target
+    let entry table:get-or-default index key []
+    let i position old-vector entry
+    if ( is-number? i ) [ set entry remove-item i entry ]
+    table:put index key lput new-vector entry ]
+end
+
+to-report completed-cost-toward [ caller action-name ]
+  if ( times.asked < 4 ) [
+    report sum map [ action -> item 3 action ]
+    filter [ action ->
+      item 1 action = caller and
+      item 2 action = action-name ] actions.completed ]
+  if ( actions.completed.index = 0 ) [
+    let index new-empty-table
+    foreach actions.completed [ action -> add-to-completed-index index action ]
+    set actions.completed.index index ]
+  report table:get-or-default actions.completed.index ( list [who] of caller action-name ) 0
+end
+
+to add-to-completed-index [ index action ]
+  let target item 1 action
+  if ( is-turtle? target ) [
+    let key list [who] of target item 2 action
+    table:put index key ( table:get-or-default index key 0 ) + item 3 action ]
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
@@ -1867,6 +1938,8 @@ to complete-action [ target action cost ]
   set actions.completed                                        ; Record this action item
   lput completed-action                                        ; in caller's list of recently completed
   actions.completed                                            ; actions.
+  if ( actions.completed.index != 0 )                          ; Keep the costs index in step.
+  [ add-to-completed-index actions.completed.index completed-action ]
 
   set actions-completed-this-timestep                          ; Globally record this action item.
   lput completed-action
@@ -3444,6 +3517,7 @@ to initialize-from-parents [ m f ]
                                                                ; both parents.
   set my.environment []
   set decision.vectors []
+  clear-cost-indexes
   set actions.completed []
   set age.in.ticks 0
   set generation.number ( [generation.number] of m + 1 )       ; New individuals have a generation one more
