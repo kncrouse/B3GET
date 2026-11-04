@@ -223,21 +223,23 @@ end
 
 to record-verification
 
-  let file-path ( word path-to-experiment "dynamic-verification.csv" ) ; Set the file path for verification file.
-  let new-tape generate-verification-tape                              ; Run verification subroutine & record 
-                                                                       ; data.
-  
-  ifelse ( not file-exists? file-path and simulation-id != 0 )         ; If the file does not already exist.
-  
-  [ file-open file-path                                                ; Open verification file
-    foreach new-tape [ l -> file-print csv:to-string (list l ) ] ]     ; Record headers and data to verification 
-                                                                       ; file.
-  
-  [ file-open file-path                                                ; Open verification file
-    file-print csv:to-string (list last new-tape ) ]                   ; Record data only to verification file.
-  
-  file-close                                                           ; Close verification file.
-  
+  ; Runs the verification suite in verification.nls. This is called from the helper loop above,
+  ; between profiler:start and profiler:stop, so it sits inside a genuine one-tick profiler
+  ; window -- which is what makes the call-count assertions measurable. Running the suite from
+  ; the Command Center instead reports those as SKIP, because profiler:calls returns 0 outside
+  ; a recorded window.
+  ;
+  ; Writes two files. runtime-verification-log.csv is the suite's own long format, one row per
+  ; check. dynamic-verification.csv is v1.2.0's wide format, one column per assertion, kept so
+  ; that anything downstream reading that file keeps working; see
+  ; append-dynamic-verification-csv for the two small differences from v1.2.0's output.
+
+  reset-runtime-verification-log
+  run-runtime-verification
+
+  append-runtime-verification-log                                      ; long format, one row per check
+  append-dynamic-verification-csv                                      ; wide format, v1.2.0 compatible
+
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;   
@@ -1312,9 +1314,19 @@ to simulation-summary ; observer subroutine
     number-of-fully-decayed-agents
     
     ; model validation and verification
-    verification-true-count
-    verification-false-count
-    verification-percent-true
+    ; TODO revisit when we go over results.nls. These three columns are written BLANK rather
+    ; than removed, so the results file keeps its v1.2.0 column layout. They were fed by the old
+    ; verification tape reporter, which appended every assertion's raw true/false to the
+    ; verification-results global. That global and its three reporters still exist and still
+    ; compile -- nothing feeds them now, so they would report 0 / 0 / "NA", which is worse than
+    ; blank because it reads like a real measurement rather than a missing one.
+    ; The new suite records per-check results to its own CSVs instead.
+    ;verification-true-count
+    ;verification-false-count
+    ;verification-percent-true
+    ""
+    ""
+    ""
     
     total-group-size-minimum 
     total-group-size-maximum 

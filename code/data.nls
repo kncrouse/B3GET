@@ -367,6 +367,13 @@ to import-population
       if ( mother.initiated.birth = 0 ) [ set mother.initiated.birth false ]
       if ( mother.initiated.weaning = 0 ) [ set mother.initiated.weaning false ]
 
+      ; This individual came out of a file, so it was not born during this simulation. Set
+      ; unconditionally rather than only when unset: a population saved mid-run may well carry
+      ; born.in.simulation = true from the run that produced it, and that must not carry over.
+      ; generation.number, by contrast, is left exactly as the file recorded it, so it keeps
+      ; meaning true lineage depth across runs.
+      set born.in.simulation false
+
       set shape get-shape ; since this is automatically generated each timestep, it does not matter what is in csv file, more compatible this way
       update-appearance ; One the agent is updated with its attributes, update its appearance to match
     ]

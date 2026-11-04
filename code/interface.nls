@@ -343,6 +343,8 @@ to command
     ( useful-commands = "reset-plants" ) [ reset-plants ]
     ( useful-commands = "save-world" ) [ record-world-command ]
     ( useful-commands = "import-world" ) [ import-world-command ]
+    ( useful-commands = "regression-test" ) [ regression-test ]
+    ( useful-commands = "regression-test-long" ) [ regression-test-long ]
     ( useful-commands = "dynamic-check" ) [ dynamic-verification ]
     ( useful-commands = "-- true" ) [ dynamic-verification ]
     ( useful-commands = "-- false" ) [ dynamic-verification ]
@@ -406,6 +408,8 @@ to help-me
     ( list "" )
     ( list "> VERIFICATION" )
     ( list "" )
+    ( list "regression-test : runs every test population through the verification checks and compares with BYTE (a few minutes)" )
+    ( list "regression-test-long : the same, with more seeds and ticks (much longer)" )
     ( list "dynamic-check : checks that simulation is performing within expected bounds" )
     ( list "-- true : only displays checks that return true" )
     ( list "-- false : only displays checks that return false" )
@@ -675,89 +679,21 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;      
 
 to dynamic-verification
-  let user-choice get-selected-command
-  
-  profiler:start
-  profiler:reset
 
-  go
-  
-  ( ifelse
-    
-    ( user-choice = "true" ) [
-      set output-header " CODE VERIFICATION : TRUE ONLY  "
-      output-true-verification ]
-    
-    ( user-choice = "false" ) [
-      set output-header " CODE VERIFICATION : FALSE ONLY   "
-      output-false-verification ]
-    
-    [ set output-header " CODE VERIFICATION :  ALL  "
-      output-all-verification ])
-  
-end
+  ; Runs one tick inside a profiler window and prints the verification suite's per-subroutine
+  ; summary. The window is what makes the call-count assertions measurable -- see
+  ; run-verification-over-one-tick in verification.nls.
+  ;
+  ; NOTE: the true / false / all selector this button used to read is now redundant. It drove
+  ; three separate printers over the old verification tape; the new summary already shows the
+  ; pass count per subroutine AND names every failing assertion, so all three settings print the
+  ; same thing. The selector widget can be removed from the interface whenever you like --
+  ; nothing here depends on it.
 
-; ------------------------------------------------------------------------------------------------------------------- ;   
-; HELPER FUNCTIONS FOR VERIFICATION
-; ------------------------------------------------------------------------------------------------------------------- ;     
-
-to output-all-verification
+  set output-header " CODE VERIFICATION "
   clear-output
-  let new-tape generate-verification-tape
-  let length-of-tape length first new-tape
-  let i 0
-  
-  while [ i < length-of-tape ]
-  [
-    (ifelse 
-      ( i < 4 ) [ output-print (word 
-        " "  item i item 0 new-tape 
-        " " item i item 3 new-tape ) if ( i = 3 ) [ output-print ( "     " ) ] ]
-      [ output-print (word 
-        " " (i - 3) ". " item i item 3 new-tape 
-        "  " item i item 2 new-tape "  " item i item 1 new-tape "  :  " item i item 0 new-tape )])
-    set i i + 1
-  ]  
-end
+  run-and-print-verification-over-one-tick
 
-to output-true-verification
-  clear-output
-  let new-tape generate-verification-tape
-  let length-of-tape length first new-tape
-  let i 0
-  let j 0
-  while [ i < length-of-tape ]
-  [
-    (ifelse 
-      ( i < 4 ) [ output-print (word 
-        " "  item i item 0 new-tape 
-        " " item i item 3 new-tape ) if ( i = 3 ) [ output-print ( "     " ) ] ]
-      [ if (item i item 3 new-tape = true ) [ set j j + 1 output-print (word 
-        " " j ". " item i item 3 new-tape 
-        " " item i item 2 new-tape 
-        " " item i item 1 new-tape 
-        " : " item i item 0 new-tape ) ]])
-    set i i + 1
-  ]
-end
-
-to output-false-verification
-  clear-output
-  let new-tape generate-verification-tape
-  let length-of-tape length first new-tape
-  let i 0
-  let j 0
-  while [ i < length-of-tape ]
-  [
-    (ifelse 
-      ( i < 4 ) [ output-print (word 
-        " " item i item 0 new-tape 
-        " " item i item 3 new-tape ) if ( i = 3 ) [ output-print ( "     " ) ] ]
-      [ if (item i item 3 new-tape = false) [ set j j + 1 output-print (word 
-        " " j ". " item i item 3 new-tape 
-        " " item i item 2 new-tape " " item i item 1 new-tape " : " item i item 0 new-tape ) ]])
-    set i i + 1
-  ]
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;   

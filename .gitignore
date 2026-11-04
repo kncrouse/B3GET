@@ -15,3 +15,15 @@ codemeta.json
 /results/ProtoPan/*
 Version history
 metafile.csv
+
+# Verification suite output (regenerated on every run)
+setup-verification-log.csv
+runtime-verification-log.csv
+dynamic-verification.csv
+
+# Regression test output (regenerated on every run)
+regression-test-log.csv
+run-full-verification-suite-log.csv
+verification-history.csv
+regression-test-long-log.csv
+regression-history.csv

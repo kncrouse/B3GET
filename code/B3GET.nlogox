@@ -79,14 +79,14 @@ extensions [ csv profiler table time ]
 
 __includes [ ; For more information on local extensions, see the corresponding files.
 
-  "extensions/analysis.nls"
-  "extensions/data.nls"
-  "extensions/gat3s.nls"
-  "extensions/interface.nls"
-  "extensions/results.nls"
-  "extensions/selection.nls"
-  "extensions/sta2us.nls"
-  "extensions/verification.nls" ]
+  "analysis.nls"
+  "data.nls"
+  "gat3s.nls"
+  "interface.nls"
+  "results.nls"
+  "selection.nls"
+  "sta2us.nls"
+  "verification.nls" ]
 
 ; =================================================================================================================== ;
 ;
@@ -173,6 +173,7 @@ anima1s-own [
   solitary?                        ; When true, the anima1 is in a group by itself
   age.in.ticks                     ; The number of timesteps since the anima1 was conceived
   generation.number                ; Generation of the individual, which is one more than its mother
+  born.in.simulation               ; True when the individual was born during THIS simulation; false when it came from an imported population file
   my.mother                        ; Anima1's mother
   mother.identity                  ; Identity of the anima1's mother
   father.identity                  ; Identity of the anima1's father
@@ -399,6 +400,10 @@ globals [
   decisions-made-this-timestep     ; Complete list of decisions made by all anima1s this timestep
   actions-completed-this-timestep  ; Complete list of actions completed by all anima1s this timestep
   verification-results             ; Record of verification assessments during this simulation
+  setup-verification-log           ; New GenoScope-style verification suite: results of setup checks
+  runtime-verification-log         ; New GenoScope-style verification suite: results of runtime checks
+  code-location                    ; New GenoScope-style verification suite: name of the currently-running verification procedure, for debugging
+  verification-system              ; New GenoScope-style verification suite: name of the input-file pair ("system") currently under test, or ""
   output-index                     ; Current index of output display
   output-header                    ; List of lists to be displayed in the header
   output-body                      ; List of lists to be displayed as columns in output window
@@ -518,8 +523,13 @@ to setup-parameters
   [ set minimum-population-size 150 ]
 
   set verification-results []                                  ; These global variables are lists that need
-  set plant-abundance-record []                                ; to be initialized here so that they can be
-  set plant-patchiness-record []                               ; referenced in the program.
+  set setup-verification-log []                                ; to be initialized here so that they can be
+  set runtime-verification-log []                              ; referenced in the program.
+  set verification-system ""                                   ; No input-file pair is under test unless
+                                                               ; regression-test says so.
+  set code-location ""
+  set plant-abundance-record []
+  set plant-patchiness-record []
   set population-size-record []
   set actions-completed-this-timestep []
 
@@ -1611,8 +1621,9 @@ to do-actions
                                                                  ; been acted upon.
 
       if ( not done and                                          ; If the decision has not already been acted upon
-        check-energy vector ) [                                  ; and the caller has sufficient energy to perform
-                                                                 ; the action, then the action can be performed.
+        pay-for-decision vector ) [                              ; and the caller can pay its energy cost -- which is
+                                                                 ; deducted here, and marks the decision done -- then
+                                                                 ; the action can be performed.
 
         let target item 1 vector                                 ; Identify the target of the decision.
         let action item 2 vector                                 ; Identify which action the caller has decided
@@ -1702,43 +1713,64 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
 to-report check-distance [ target ]
+  if ( member? "aspatial" model-structure )                    ; If current simulation is "aspatial" then
+  [ report true ]                                              ; distance to target is always within bounds.
+
+  if ( target = nobody )                                       ; If there is no target then distance to
+  [ report false ]                                             ; target is not within bounds.
+                                                               ;
+                                                               ; THIS TEST MUST COME FIRST. It used to sit
+                                                               ; below target-radius, so [size] of nobody
+                                                               ; was evaluated before it and threw, making
+                                                               ; this branch unreachable. do-actions wraps
+                                                               ; every interaction in carefully, so the
+                                                               ; throw would have been swallowed and the
+                                                               ; animal would have silently lost the rest
+                                                               ; of its actions for the timestep, with one
+                                                               ; line in the Command Center and no other
+                                                               ; trace. Nothing produces a nobody target
+                                                               ; today, so behaviour is unchanged.
+
   let target-radius ifelse-value ( is-patch? target )          ; The radius of the target
   [ 0.5 ]                                                      ; is 1/2 if target is a plant
   [[size] of target / 2 ]                                      ; and half its size if target is an anima1.
 
   let my-radius ( size / 2 )                                   ; The radius of the caller is half its size.
 
-  report ( ifelse-value
-    ( member? "aspatial" model-structure )                     ; If current simulation is "aspatial" then
-    [ true ]                                                   ; distance to target is always within bounds.
-
-    ( target = nobody )                                        ; If there is no target then distance
-    [ false ]                                                  ; to target is not within bounds.
-
-    [ distance target < target-radius + my-radius ])           ; In all other cases, the distance to
-                                                               ; target is within bounds if it is less
-                                                               ; than the sum of caller and target radii.
+  report distance target < target-radius + my-radius           ; In all other cases, the distance to target
+                                                               ; is within bounds if it is less than the
+                                                               ; sum of caller and target radii.
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
 ;
-; CHECK THAT CALLER HAS SUFFICIENT ENERGY TO ACT UPON DECISION
+; PAY THE ENERGY COST OF A DECISION SO IT CAN BE ACTED UPON
 ;
-; The caller can only perform an action if it has sufficient energy allocated for that purpose. In this
-; subroutine, the caller looks at a single decision vector
+; The caller can only perform an action if it has sufficient energy allocated for that purpose. Given a single
+; decision vector, this subroutine confirms that the caller can afford the cost and, if so, PAYS IT: the cost is
+; deducted from the caller's energy supply and the decision is marked as having been acted upon, so that the same
+; decision is never paid for twice. Note that the payment happens here, BEFORE the corresponding action subroutine
+; is dispatched, and is not refunded if that action does not go on to execute -- an individual that is resting, or
+; whose target is out of range, has still paid. This is deliberate: the cost is the cost of the decision, not of
+; its execution. For one family of decisions -- see get-action-cost-of -- paying is the entire action.
 ;
-; ENTRY: model-structure | If currently aspatial then always returns true
+; ENTRY: vector | A single decision vector, [ ? target action cost done ]. Item 3 is the cost; item 4 is the
+;        done flag that this subroutine sets.
 ;
-;        Current spatial coordinates of the caller.
+;        model-structure | If currently "free-lunch" then any amount of energy is sufficient.
 ;
-;        Current spatial coordinates of the target.
+;        Current energy.supply of the caller.
 ;
+;        decision.vectors | The caller's own decisions, which this subroutine rewrites.
 ;
-; EXIT:  Returns true or false depending on if distance between caller and target is within bounds.
+; EXIT:  Returns true if the cost was affordable and has now been paid, false otherwise. When true, the caller's
+;        energy.supply has been reduced by the cost and the matching entry in decision.vectors has been marked
+;        done. When false, nothing has changed. Note that a cost of exactly 0 is NOT affordable outside
+;        "free-lunch", so such a decision is never marked done and never acted upon.
 ;
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
-to-report check-energy [ vector ]
+to-report pay-for-decision [ vector ]
   let cost item 3 vector                                       ; Identify the cost of the decision.
   let abs-cost abs cost
   let passes-energy-check ifelse-value                         ; Confirm if caller's energy is sufficient.
@@ -1793,7 +1825,7 @@ to-report get-action-cost-of [ target action-name ]
 
   ask target [                                                 ; The target updates these decisions to
     foreach not-done-decisions [ vector ->                     ; completed actions if they have sufficient
-      if ( check-energy vector ) [                             ; energy.
+      if ( pay-for-decision vector ) [                         ; energy.
         complete-action
         ( item 1 vector )
         ( item 2 vector )
@@ -3403,6 +3435,8 @@ to initialize-from-parents [ m f ]
   set age.in.ticks 0
   set generation.number ( [generation.number] of m + 1 )       ; New individuals have a generation one more
                                                                ; than their mother.
+  set born.in.simulation true                                  ; This individual was born here, rather than
+                                                               ; arriving from an imported population file.
   set my.mother m
   set mother.identity [my.identity] of m                       ; A new individual's identity is inherited from
   set father.identity [my.identity] of f                       ; both parents.
@@ -3908,6 +3942,8 @@ end]]></code>
       <choice type="string" value="---------------------"></choice>
       <choice type="string" value=" &gt; VERIFICATION "></choice>
       <choice type="string" value="---------------------"></choice>
+      <choice type="string" value="regression-test"></choice>
+      <choice type="string" value="regression-test-long"></choice>
       <choice type="string" value="dynamic-check"></choice>
       <choice type="string" value="-- true"></choice>
       <choice type="string" value="-- false"></choice>
