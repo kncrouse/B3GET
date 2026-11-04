@@ -2844,7 +2844,7 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-no-one-resting-and-performing-actions-only-done-when-not-resting
-  ; do-actions splits its dispatch in two: the actions in this list are performed only when the
+  ; do-actions dispatches in two groups: the actions in this list are performed only when the
   ; animal is not resting, and everything else (hide, rest and the trait subroutines) can be done
   ; either way. Animals that ran rest this timestep are left out -- rest may have set the flag after
   ; the action.
@@ -4276,7 +4276,7 @@ to-report my-actions-include [ input ]
 end
 
 to-report verification-dispatched-actions
-  ; The action names do-actions actually dispatches, in the order they appear there. This is the
+  ; The action names do-actions actually dispatches. This is the
   ; oracle the two genotype lexicons are checked against -- regenerate it from do-actions whenever
   ; an action is added or renamed.
   report [ "move-toward" "move-away-from" "turn-right" "turn-left" "go-forward" "set-heading"
