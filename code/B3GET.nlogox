@@ -403,6 +403,8 @@ globals [
   plant-abundance-record           ; A periodic record of the plant abundance in the simulation
   plant-patchiness-record          ; A periodic record of the plant patchiness in the simulation
   population-size-record           ; A periodic record of the population size in the simulation
+  sta2us-status-table              ; Working table for sta2us-get-decisions, emptied for each caller
+  sta2us-targets-table             ; Working table for sta2us-get-decisions, emptied for each caller
   decisions-made-this-timestep     ; Complete list of decisions made by all anima1s this timestep
   actions-completed-this-timestep  ; Complete list of actions completed by all anima1s this timestep
   verification-results             ; Record of verification assessments during this simulation

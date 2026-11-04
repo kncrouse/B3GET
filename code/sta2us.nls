@@ -141,24 +141,26 @@ to-report sta2us-get-decisions [ my-environment ]
   let ego-status status-of self                                ; Keep a record of caller's status.
   let decision-vectors []                                      ; Initialize a list for decision vectors.
 
-  let status-table new-empty-table                             ; Create a table to temporarily store
-  foreach my-environment [ obj ->                              ; the status code of each object
-    if ( is-patch? obj ) [                                     ; in the caller's current environment.
-      table:put status-table                                   
+  if ( sta2us-status-table = 0 ) [                             ; Making a table for every caller is slow,
+    set sta2us-status-table table:make                         ; so these two are made once and emptied.
+    set sta2us-targets-table table:make ]
+  table:clear sta2us-targets-table                             ; The objects matching each second codon.
+  table:clear sta2us-status-table                              ; Temporarily store the status code of
+  foreach my-environment [ obj ->                              ; each object in the caller's current
+    if ( is-patch? obj ) [                                     ; environment.
+      table:put sta2us-status-table                                   
       ( [pmy.identity] of obj ) 
       ( status-of obj ) ]
     if ( is-anima1? obj ) [ 
-      table:put status-table 
+      table:put sta2us-status-table 
       ( [my.identity] of obj ) 
       ( status-of obj ) ] ]
 
   let spatial? not member? "aspatial" model-structure
   let objects map [ obj ->                                     ; For each object, work out once its status
-    sta2us-object-record obj status-table spatial? ]           ; and squared distance, for all the alleles.
+    sta2us-object-record obj spatial? ]                        ; and squared distance, for all the alleles.
   my-environment
 
-  let targets-by-codon new-empty-table                         ; The objects matching each second codon.
-  
   foreach (sentence chromosome.I chromosome.II) [ g ->         ; Proceed through each allele in the 
                                                                ; caller's genotype.
     
@@ -174,12 +176,12 @@ to-report sta2us-get-decisions [ my-environment ]
         let gene-other item 2 g                                ; Identify each component of the
         let gene-weight item 4 g                               ; current allele.
 
-        if ( not table:has-key? targets-by-codon gene-other )  ; Find the objects whose status matches
-        [ table:put targets-by-codon gene-other                ; the second codon, once for each codon.
+        if ( not table:has-key? sta2us-targets-table gene-other ) ; Find the objects whose status matches
+        [ table:put sta2us-targets-table gene-other            ; the second codon, once for each codon.
           filter [ object ->                                   ; Those objects become targets.
             first-string-is-part-of-last? 
             ( gene-other ) ( item 1 object ) ] objects ]
-        let targets table:get targets-by-codon gene-other
+        let targets table:get sta2us-targets-table gene-other
 
         if ( not empty? targets ) [
           let action-name sta2us-get-action item 3 g           ; Name the action once for each allele.
@@ -204,9 +206,9 @@ end
 ; REPORT AN OBJECT WITH ITS STATUS AND SQUARED DISTANCE FROM THE CALLER
 ; ------------------------------------------------------------------------------------------------------------
 
-to-report sta2us-object-record [ obj status-table spatial? ]
+to-report sta2us-object-record [ obj spatial? ]
   let object-status table:get                                  ; Identify the object's status. Objects that
-  status-table ifelse-value                                    ; share an identity share the status put in
+  sta2us-status-table ifelse-value                             ; share an identity share the status put in
   ( is-patch? obj )                                            ; the table last.
   [ [pmy.identity] of obj ] 
   [ [my.identity] of obj ]
