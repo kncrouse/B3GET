@@ -1015,7 +1015,7 @@ to run-system-setup-verification
   set code-location "run-system-setup-verification"
   if ( not is-string? verification-system or verification-system = "" ) [ stop ]
   add-to-setup-log verification-system "label-turtles-match-the-input-file"
-  ( system-expected-label-turtles verification-system ) ( count turtles with [ breed = turtles ] )
+  ( system-expected-label-turtles verification-system ) ( count turtles with [ not is-anima1? self and not is-helper? self ] )
   ifelse ( member? verification-system verification-systems ) [
     carefully [
       run ( word "run-setup-verification-" verification-system )
