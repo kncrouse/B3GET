@@ -118,10 +118,13 @@
 ; See the CAVEAT on run-verification-over-one-tick about results.nls's helper loop competing
 ; for control of the profiler.
 ;
-; A NOTE ON RUNNING THESE CHECKS: run-setup-verification and run-runtime-verification (and
-; everything they call) are read-only -- they never call `random` and never change simulation
-; state, so calling them during an active simulation will not perturb that simulation's
-; trajectory. run-verification-unit-tests is the one exception: it calls generate-timestamp,
+; A NOTE ON RUNNING THESE CHECKS: run-setup-verification, run-system-setup-verification and
+; run-runtime-verification never change simulation state. Many checks do draw random numbers:
+; `min-one-of` draws one whenever its agentset is not empty, and `[ x ] of agentset` draws too. So
+; each runs its checks inside with-local-randomness, which restores the random state afterwards,
+; and calling them during an active simulation will not perturb that simulation's trajectory.
+; Any new group of checks must be called from inside one of those three procedures.
+; run-verification-unit-tests is the one exception: it calls generate-timestamp,
 ; which itself calls `random`, so running the unit tests during a simulation you care about
 ; reproducing exactly will consume random-number draws and can change what happens next. Run
 ; the unit tests before or after a simulation, not in the middle of one. (This is unrelated to
@@ -397,8 +400,10 @@ to run-setup-verification
   ; by the code file each group checks, the way GenoScope groups its own setup verification. The
   ; checks that belong to ONE input-file pair run separately, from run-system-setup-verification.
 
-  run-setup-verification-main                                  ; B3GET.nlogox
-  run-setup-verification-data                                  ; data.nls
+  with-local-randomness [
+    run-setup-verification-main                                ; B3GET.nlogox
+    run-setup-verification-data                                ; data.nls
+  ]
 
   ; TODO: results.nls has no setup checks yet, and neither does the quantum-calibration pipeline,
   ; which doesn't exist yet. Each gets its own group here when it does.
@@ -411,7 +416,9 @@ to run-runtime-verification
   ; The state of the simulation during `go`, grouped by the code file each group checks, the way
   ; GenoScope groups its own runtime verification.
 
-  run-runtime-verification-main                                ; B3GET.nlogox
+  with-local-randomness [
+    run-runtime-verification-main                              ; B3GET.nlogox
+  ]
 
   ; TODO: data.nls's runtime path is save-population / save-genotype, which nothing tests yet;
   ; results.nls has no runtime checks either. Each gets its own group here when it does.
@@ -1014,15 +1021,17 @@ to run-system-setup-verification
   ; rather than silently skipped.
   set code-location "run-system-setup-verification"
   if ( not is-string? verification-system or verification-system = "" ) [ stop ]
-  add-to-setup-log verification-system "label-turtles-match-the-input-file"
-  ( system-expected-label-turtles verification-system ) ( count turtles with [ not is-anima1? self and not is-helper? self ] )
-  ifelse ( member? verification-system verification-systems ) [
-    carefully [
-      run ( word "run-setup-verification-" verification-system )
+  with-local-randomness [
+    add-to-setup-log verification-system "label-turtles-match-the-input-file"
+    ( system-expected-label-turtles verification-system ) ( count turtles with [ not is-anima1? self and not is-helper? self ] )
+    ifelse ( member? verification-system verification-systems ) [
+      carefully [
+        run ( word "run-setup-verification-" verification-system )
+      ] [
+        add-to-setup-log verification-system "system-checks-run-without-error" true ( word "ERROR: " error-message ) ]
     ] [
-      add-to-setup-log verification-system "system-checks-run-without-error" true ( word "ERROR: " error-message ) ]
-  ] [
-    add-to-setup-log verification-system "system-has-its-own-checks" true false ]
+      add-to-setup-log verification-system "system-has-its-own-checks" true false ]
+  ]
 end
 
 to-report verification-systems
