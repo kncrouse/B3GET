@@ -498,6 +498,7 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;   
 
 to save-population ; create popup window if can't find file location (maybe folder missing or something)
+  set code-location "save-population"
   set output-header (word " SAVE POPULATION : " population )
 
   let filename (word path-to-experiment population ".csv")
@@ -524,130 +525,14 @@ to save-population ; create popup window if can't find file location (maybe fold
 
   ][
 
-    ; list of turtle state variables to save
-    set header (list
-      "breed"
-      "my.identity"
-      "age"
-      "generation.number"
-      "color"
-      "heading"
-      "xcor"
-      "ycor"
-      "label"
-      "label-color"
-      "shape"
-      "hidden?"
-      "size"
-      "pen-size"
-      "pen-mode"
-      "biological.sex"
-      "life.history"
-      "fertility.status"
-      "group.identity"
-      "is.alive"
-      "is.resting"
-      "yellow.signal"
-      "red.signal"
-      "blue.signal"
-      "survival.chance"
-      "body.size"
-      "body.shade"
-      "energy.supply"
-      "identity.I"
-      "identity.II"
-      "carried.items"
-      "bite.capacity"
-      "mutation.chance"
-      "sex.ratio"
-      "litter.size"
-      "conception.chance"
-      "visual.angle"
-      "visual.range"
-      "day.perception"
-      "night.perception"
-      "yellow.chance"
-      "red.chance"
-      "blue.chance"
-      "birthing.chance"
-      "weaning.chance"
-      "infancy.chance"
-      "juvenility.chance"
-      "adulthood.chance"
-      "x.magnitude"
-      "y.magnitude"
-      "chromosome.I"
-      "chromosome.II"
-      "my.mother"
-      "take.measurements"
-      "helper-name"
-      "helper-value"
-    )
+    set header population-file-columns ; list of turtle state variables to save
 
     ask anima1s with [ is.alive ] [
 
       let data-list []
 
       foreach header [ text ->
-
-        let value (ifelse-value
-          ( text = "breed" ) [ breed ]
-          ( text = "my.identity" ) [ my.identity ]
-          ( text = "age" ) [ age.in.ticks ]
-          ( text = "generation.number" ) [ generation.number ]
-          ( text = "color" ) [ color ]
-          ( text = "heading" ) [ heading ]
-          ( text = "xcor" ) [ xcor ]
-          ( text = "ycor" ) [ ycor ]
-          ( text = "label" ) [ label ]
-          ( text = "label-color" ) [ label-color ]
-          ( text = "shape" ) [ shape ]
-          ( text = "hidden?" ) [ hidden? ]
-          ( text = "size" ) [ size ]
-          ( text = "pen-size" ) [ pen-size ]
-          ( text = "pen-mode" ) [ pen-mode ]
-          ( text = "biological.sex" ) [ biological.sex ]
-          ( text = "life.history" ) [ life.history ]
-          ( text = "fertility.status" ) [ fertility.status ]
-          ( text = "group.identity" ) [ group.identity ]
-          ( text = "is.alive" ) [ is.alive ]
-          ( text = "is.resting" ) [ is.resting ]
-          ( text = "yellow.signal" ) [ yellow.signal ]
-          ( text = "red.signal" ) [ red.signal ]
-          ( text = "blue.signal" ) [ blue.signal ]
-          ( text = "survival.chance" ) [ survival.chance ]
-          ( text = "body.size" ) [ body.size ]
-          ( text = "body.shade" ) [ body.shade ]
-          ( text = "energy.supply" ) [ energy.supply ]
-          ( text = "identity.I" ) [ identity.I ]
-          ( text = "identity.II" ) [ identity.II ]
-          ( text = "carried.items" ) [ map [ i -> ifelse-value ( is-anima1? i ) [ [my.identity] of i ] [ nobody ] ] carried.items ]
-          ( text = "bite.capacity" ) [ bite.capacity ]
-          ( text = "mutation.chance" ) [ mutation.chance ]
-          ( text = "sex.ratio" ) [ sex.ratio ]
-          ( text = "litter.size" ) [ litter.size ]
-          ( text = "conception.chance" ) [ conception.chance ]
-          ( text = "visual.angle" ) [ visual.angle ]
-          ( text = "visual.range" ) [ visual.range ]
-          ( text = "day.perception" ) [ day.perception ]
-          ( text = "night.perception" ) [ night.perception ]
-          ( text = "yellow.chance" ) [ yellow.chance ]
-          ( text = "red.chance" ) [ red.chance ]
-          ( text = "blue.chance" ) [ blue.chance ]
-          ( text = "birthing.chance" ) [ birthing.chance ]
-          ( text = "weaning.chance" ) [ weaning.chance ]
-          ( text = "infancy.chance" ) [ infancy.chance ]
-          ( text = "juvenility.chance" ) [ juvenility.chance ]
-          ( text = "adulthood.chance" ) [ adulthood.chance ]
-          ( text = "x.magnitude" ) [ x.magnitude ]
-          ( text = "y.magnitude" ) [ y.magnitude ]
-          ( text = "chromosome.I" ) [ csv:to-string chromosome.I ]
-          ( text = "chromosome.II" ) [ csv:to-string chromosome.II ]
-          ( text = "my.mother" ) [ ifelse-value ( my.mother != nobody ) [ [my.identity] of my.mother ] [ nobody ] ] 
-          ( text = "take.measurements" ) [ take.measurements ]
-          [ 0 ])
-
-        set data-list lput value data-list ]
+        set data-list lput ( population-column-value text ) data-list ]
 
       set body lput data-list body
 
@@ -690,6 +575,141 @@ to save-population ; create popup window if can't find file location (maybe fold
     update-metafile "population" population (word "POPULATION SAVED " population)
   ]
 
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- THE COLUMNS OF A POPULATION FILE
+;
+; The turtle state variables save-population writes, in order. import-population reads each of them back.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to-report population-file-columns
+  set code-location "population-file-columns"
+  report (list
+    "breed"
+    "my.identity"
+    "age"
+    "generation.number"
+    "color"
+    "heading"
+    "xcor"
+    "ycor"
+    "label"
+    "label-color"
+    "shape"
+    "hidden?"
+    "size"
+    "pen-size"
+    "pen-mode"
+    "biological.sex"
+    "life.history"
+    "fertility.status"
+    "group.identity"
+    "is.alive"
+    "is.resting"
+    "yellow.signal"
+    "red.signal"
+    "blue.signal"
+    "survival.chance"
+    "body.size"
+    "body.shade"
+    "energy.supply"
+    "identity.I"
+    "identity.II"
+    "carried.items"
+    "bite.capacity"
+    "mutation.chance"
+    "sex.ratio"
+    "litter.size"
+    "conception.chance"
+    "visual.angle"
+    "visual.range"
+    "day.perception"
+    "night.perception"
+    "yellow.chance"
+    "red.chance"
+    "blue.chance"
+    "birthing.chance"
+    "weaning.chance"
+    "infancy.chance"
+    "juvenility.chance"
+    "adulthood.chance"
+    "x.magnitude"
+    "y.magnitude"
+    "chromosome.I"
+    "chromosome.II"
+    "my.mother"
+    "take.measurements"
+    "helper-name"
+    "helper-value"
+  )
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- ONE COLUMN OF A SAVED ANIMA1
+;
+; Turtle reporter, for a living anima1: the value save-population writes in column TEXT. Mothers and carried
+; animals are written as identity numbers, chromosomes as csv text, and a column an anima1 does not have as 0.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to-report population-column-value [ text ] ; turtle reporter
+  set code-location "population-column-value"
+  report (ifelse-value
+    ( text = "breed" ) [ breed ]
+    ( text = "my.identity" ) [ my.identity ]
+    ( text = "age" ) [ age.in.ticks ]
+    ( text = "generation.number" ) [ generation.number ]
+    ( text = "color" ) [ color ]
+    ( text = "heading" ) [ heading ]
+    ( text = "xcor" ) [ xcor ]
+    ( text = "ycor" ) [ ycor ]
+    ( text = "label" ) [ label ]
+    ( text = "label-color" ) [ label-color ]
+    ( text = "shape" ) [ shape ]
+    ( text = "hidden?" ) [ hidden? ]
+    ( text = "size" ) [ size ]
+    ( text = "pen-size" ) [ pen-size ]
+    ( text = "pen-mode" ) [ pen-mode ]
+    ( text = "biological.sex" ) [ biological.sex ]
+    ( text = "life.history" ) [ life.history ]
+    ( text = "fertility.status" ) [ fertility.status ]
+    ( text = "group.identity" ) [ group.identity ]
+    ( text = "is.alive" ) [ is.alive ]
+    ( text = "is.resting" ) [ is.resting ]
+    ( text = "yellow.signal" ) [ yellow.signal ]
+    ( text = "red.signal" ) [ red.signal ]
+    ( text = "blue.signal" ) [ blue.signal ]
+    ( text = "survival.chance" ) [ survival.chance ]
+    ( text = "body.size" ) [ body.size ]
+    ( text = "body.shade" ) [ body.shade ]
+    ( text = "energy.supply" ) [ energy.supply ]
+    ( text = "identity.I" ) [ identity.I ]
+    ( text = "identity.II" ) [ identity.II ]
+    ( text = "carried.items" ) [ map [ i -> ifelse-value ( is-anima1? i ) [ [my.identity] of i ] [ nobody ] ] carried.items ]
+    ( text = "bite.capacity" ) [ bite.capacity ]
+    ( text = "mutation.chance" ) [ mutation.chance ]
+    ( text = "sex.ratio" ) [ sex.ratio ]
+    ( text = "litter.size" ) [ litter.size ]
+    ( text = "conception.chance" ) [ conception.chance ]
+    ( text = "visual.angle" ) [ visual.angle ]
+    ( text = "visual.range" ) [ visual.range ]
+    ( text = "day.perception" ) [ day.perception ]
+    ( text = "night.perception" ) [ night.perception ]
+    ( text = "yellow.chance" ) [ yellow.chance ]
+    ( text = "red.chance" ) [ red.chance ]
+    ( text = "blue.chance" ) [ blue.chance ]
+    ( text = "birthing.chance" ) [ birthing.chance ]
+    ( text = "weaning.chance" ) [ weaning.chance ]
+    ( text = "infancy.chance" ) [ infancy.chance ]
+    ( text = "juvenility.chance" ) [ juvenility.chance ]
+    ( text = "adulthood.chance" ) [ adulthood.chance ]
+    ( text = "x.magnitude" ) [ x.magnitude ]
+    ( text = "y.magnitude" ) [ y.magnitude ]
+    ( text = "chromosome.I" ) [ csv:to-string chromosome.I ]
+    ( text = "chromosome.II" ) [ csv:to-string chromosome.II ]
+    ( text = "my.mother" ) [ ifelse-value ( my.mother != nobody ) [ [my.identity] of my.mother ] [ nobody ] ]
+    ( text = "take.measurements" ) [ take.measurements ]
+    [ 0 ])
 end
 
 ; =================================================================================================================== ;
