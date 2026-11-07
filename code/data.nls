@@ -553,15 +553,44 @@ to save-population ; create popup window if can't find file location (maybe fold
           ( text = "chromosome.II" ) [ csv:to-string chromosome.II ]
           ( text = "my.mother" ) [ ifelse-value ( my.mother != nobody ) [ [my.identity] of my.mother ] [ nobody ] ] 
           ( text = "take.measurements" ) [ take.measurements ]
-          ;( text = "helper-name" ) [ helper-name ]
-          ;( text = "helper-value" ) [ helper-value ]
           [ 0 ])
-        
+
         set data-list lput value data-list ]
 
       set body lput data-list body
 
     ]
+
+    ; Helpers carry model settings and results instructions, so each one gets a row too, after the animals.
+    ; Only the columns import reads for a helper are filled in. The others are 0, just as animal rows get 0
+    ; for the helper columns. A text helper-value is written inside quotes, because import reads text back
+    ; with read-from-string. SORT keeps the rows in a fixed order without using random numbers.
+    foreach sort helpers [ h -> ask h [
+
+      let data-list []
+
+      foreach header [ text ->
+
+        let value (ifelse-value
+          ( text = "breed" ) [ breed ]
+          ( text = "color" ) [ color ]
+          ( text = "heading" ) [ heading ]
+          ( text = "xcor" ) [ xcor ]
+          ( text = "ycor" ) [ ycor ]
+          ( text = "label" ) [ label ]
+          ( text = "label-color" ) [ label-color ]
+          ( text = "hidden?" ) [ hidden? ]
+          ( text = "size" ) [ size ]
+          ( text = "pen-size" ) [ pen-size ]
+          ( text = "pen-mode" ) [ pen-mode ]
+          ( text = "helper-name" ) [ helper-name ]
+          ( text = "helper-value" ) [ ifelse-value ( is-string? helper-value ) [ ( word "\"" helper-value "\"" ) ] [ helper-value ] ]
+          [ 0 ])
+
+        set data-list lput value data-list ]
+
+      set body lput data-list body
+    ]]
 
     file-open filename
     csv:to-file filename ( sentence (list header ) body )
