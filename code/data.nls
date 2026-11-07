@@ -20,118 +20,11 @@
 ; animal's histories begin again when it is imported. A genotype file (txt) holds the chromosomes
 ; of one individual. Files are read from the experiment folder first and then the data folder,
 ; and saved to the experiment folder. Every save and import is also recorded in the metafile,
-; results/metafile.csv, which keeps a timestamped record of interface activity.
+; results/metafile.csv, which keeps a timestamped record of interface activity (update-metafile, in results.nls).
 ;
 ; © 2021 K N Crouse
 ;
 ; =================================================================================================================== ;
-
-; =================================================================================================================== ;
-; METAFILE
-; =================================================================================================================== ;
-
-; ------------------------------------------------------------------------------------------------------------------- ;
-;
-; CREATE OR UPDATE METAFILE WHEN USER INTERACTS WITH B3GET
-;
-; This subroutine serves to keep a record of user interface interactions, which include
-; importing and exporting population and genotype files, and other button clicks and commands.
-; Each interaction is saved as a new row within the "metafile.csv" file and each column records
-; information of interest regarding that interaction, such as the name of the current simulation,
-; the type of interaction currently underway, and current simulation parameter settings. This
-; information is located in B3GET > results > metafile.csv.
-;
-; ENTRY: type-of-interaction | The type of interaction or button click that called this subroutine
-;
-;        name-of-file | The name of the data file related to the interaction.
-;
-;        metafile-contents | The list of data to be written as a new line in the data file.
-;
-;        metafile-notes | Any additional information to be stored with this interaction.
-;
-;        simulation-notes | A text box in the interface containing any information entered by the
-;        user. If null, an identifying message may be inserted.
-;
-; EXIT:  The metafile is updated with information on this interaction, collecting all data defined
-;        by "metafile-contents." If the file was empty upon entry, it is prepended with a heading
-;        line identifing the data.
-;
-;        simulation-notes are updated with metafile-notes at the beginning.
-;
-; ------------------------------------------------------------------------------------------------------------------- ;   
-
-to update-metafile [ type-of-interaction name-of-file metafile-notes ]
-
-  set simulation-notes                                            ; Prepend any additional information
-  ( word metafile-notes " " simulation-notes )                    ; supplied to this subroutine.
-
-  let filename "../results/metafile.csv"                          ; Select the file.
-
-  if ( not file-exists? filename )                                ; If filename does not exist then create a new
-  [                                                               ; file and write the heading lines.
-    file-open filename
-    csv:to-file filename (list (list
-      "date-and-time"
-      "path-to-experiment"
-      "model-version"
-      "model-structure"
-      "genotype-language"
-      "simulation-id"
-      "timesteps"
-      "file-type"
-      "file-name"
-      "simulation-notes"
-      "population-input"
-      "genotype-input"
-      "plant-annual-cycle"
-      "plant-seasonality"
-      "plant-minimum-neighbors"
-      "plant-maximum-neighbors"
-      "plant-daily-cycle"
-      "plant-quality"
-      "world-width"
-      "world-height"
-      "deterioration-rate"
-      "useful-commands"
-    ))
-  ]
-
-  file-open filename                                              ; Make sure the file is open.
-
-  if simulation-notes = ""                                        ; Provide an explanatory note at
-  [ set simulation-notes "Metafile updated." ]                    ; the digression of this subroutine.
-
-  file-print csv:to-string (list                                  ; Update METAFILE with a new row of information
-    (list
-      date-and-time
-      path-to-experiment
-      model-version
-      model-structure
-      genotype-language
-      simulation-id
-      ticks
-      type-of-interaction
-      name-of-file
-      simulation-notes
-      population
-      genotype
-      plant-annual-cycle
-      plant-seasonality
-      plant-minimum-neighbors
-      plant-maximum-neighbors
-      plant-daily-cycle
-      plant-quality
-      world-width
-      world-height
-      deterioration-rate
-      useful-commands
-  ))
-
-  set simulation-notes ""                                        ; Clear the simulation notes textbox.
-  file-close                                                     ; Close the metafile
-  simulation-log                                                 ; Display simulation log in the output.
-
-end
 
 ; =================================================================================================================== ;
 ;
