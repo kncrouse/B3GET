@@ -156,241 +156,271 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;   
 
 to import-population
+  set code-location "import-population"
 
-  let file-to-import ( word path-to-experiment population ".csv" ) ; first try accessing file in designated file path
-  if not file-exists? file-to-import [ set file-to-import ( word "../data/" population ".csv" ) ] ; then try the data folder
+  let file-to-import get-population-file-path
+  if ( file-to-import = "" ) [ set population "" stop ] ; If the population file cannot be found, set the population textbox to blank
 
-  ifelse ( is-string? file-to-import and file-exists? file-to-import ) [ ; check both locations
+  file-open file-to-import
+  let data-from-filename csv:from-file file-to-import
+  file-close
 
-    file-open file-to-import
-    let data-from-filename csv:from-file file-to-import
-    file-close
+  let header-block first data-from-filename ; Header information from FILE-TO-IMPORT
+  let data-block but-first data-from-filename ; FILE-TO-IMPORT data without header information
+  create-population-from-rows header-block data-block
 
-    let header-block first data-from-filename ; Header information from FILE-TO-IMPORT
-    let data-block but-first data-from-filename ; FILE-TO-IMPORT data without header information
-
-    let i 0 ; index variable to iteratively search through each row in the DATA-BLOCK
-    let j 0 ; index variable to iteratively search through each header in the HEADER-BLOCK
-
-    ; FOR EACH row in the DATA-BLOCK create a generic turtle
-    foreach data-block [ row ->
-      create-turtles 1 [
-        set j 0
-
-        ; FOR EACH header in the HEADER-BLOCK set turtle's state variables to the corresponding values
-        foreach header-block [ header ->
-          let value item j item i data-block ; the value for turtle i taken from column j of the DATA-BLOCK
-
-          (ifelse ; If file header and agent breed requirements are met, set state variable according to value
-
-            ( header = "breed" ) [ set breed run-result value ]
-            ( header = "color" ) [ set color value ]
-            ( header = "heading" ) [ set heading value ]
-            ( header = "xcor" ) [ set xcor value ]
-            ( header = "ycor" ) [ set ycor value ]
-            ( header = "label" ) [ set label value ]
-            ( header = "label-color" ) [ set label-color value ]
-            ( header = "hidden?" ) [ set hidden? value ]
-            ( header = "size" ) [ set size value ]
-            ( header = "pen-size" ) [ set pen-size value ]
-            ( header = "pen-mode" ) [ set pen-mode value ]
-
-            ( breed = anima1s and ( header = "my.identity" or header = "meta.id" ) ) [ set my.identity value ]
-            ( breed = anima1s and ( header = "age" or header = "age.in.ticks" ) ) [ set age.in.ticks value ]
-            ( breed = anima1s and header = "biological.sex" ) [ set biological.sex value ]
-            ( breed = anima1s and header = "life.history" ) [ set life.history value ]
-            ( breed = anima1s and ( header = "fertility.status" or header = "female.fertility" ) ) [ set fertility.status value ]
-            ( breed = anima1s and header = "group.identity" ) [ set group.identity value ]
-            ( breed = anima1s and header = "is.alive" ) [ set is.alive value ]
-            ( breed = anima1s and header = "yellow.signal" ) [ set yellow.signal value ]
-            ( breed = anima1s and header = "red.signal" ) [ set red.signal value ]
-            ( breed = anima1s and header = "blue.signal" ) [ set blue.signal value ]
-            ( breed = anima1s and header = "body.size" ) [ set body.size value ]
-            ( breed = anima1s and header = "body.shade" ) [ set body.shade value ]
-            ( breed = anima1s and header = "is.resting" ) [ set is.resting value ]
-            ( breed = anima1s and header = "identity.I" ) [ set identity.I value ]
-            ( breed = anima1s and header = "identity.II" ) [ set identity.II value ]
-            ( breed = anima1s and header = "carried.items" ) [ set carried.items value ]
-            ( breed = anima1s and header = "hidden.chance" ) [ set hidden.chance value ]
-            ( breed = anima1s and header = "fully.decayed" ) [ set fully.decayed value ]
-            ( breed = anima1s and ( header = "living.chance" or header = "survival.chance" ) ) [ set survival.chance value ]
-            ( breed = anima1s and header = "energy.supply" ) [ set energy.supply value ]
-            ( breed = anima1s and header = "bite.capacity" ) [ set bite.capacity value ]
-            ( breed = anima1s and header = "mutation.chance" ) [ set mutation.chance value ]
-            ( breed = anima1s and header = "sex.ratio" ) [ set sex.ratio value ]
-            ( breed = anima1s and header = "litter.size" ) [ set litter.size value ]
-            ( breed = anima1s and header = "conception.chance" ) [ set conception.chance value ]
-            ( breed = anima1s and header = "visual.angle" ) [ set visual.angle value ]
-            ( breed = anima1s and header = "visual.range" ) [ set visual.range value ]
-            ( breed = anima1s and header = "day.perception" ) [ set day.perception value ]
-            ( breed = anima1s and header = "night.perception" ) [ set night.perception value ]
-            ( breed = anima1s and header = "yellow.chance" ) [ set yellow.chance value ]
-            ( breed = anima1s and header = "red.chance" ) [ set red.chance value ]
-            ( breed = anima1s and header = "blue.chance" ) [ set blue.chance value ]
-            ( breed = anima1s and header = "birthing.chance" ) [ set birthing.chance value ]
-            ( breed = anima1s and header = "weaning.chance" ) [ set weaning.chance value ]
-            ( breed = anima1s and header = "infancy.chance" ) [ set infancy.chance value ]
-            ( breed = anima1s and header = "juvenility.chance" ) [ set juvenility.chance value ]
-            ( breed = anima1s and header = "adulthood.chance" ) [ set adulthood.chance value ]
-            ( breed = anima1s and header = "x.magnitude" ) [ set x.magnitude value ]
-            ( breed = anima1s and header = "y.magnitude" ) [ set y.magnitude value ]
-            ( breed = anima1s and header = "chromosome.I" ) [ set chromosome.I csv:from-string value ]
-            ( breed = anima1s and header = "chromosome.II" ) [ set chromosome.II csv:from-string value ]
-            ( breed = anima1s and header = "my.environment" ) [ set my.environment value ]
-            ( breed = anima1s and header = "decision.vectors" ) [ set decision.vectors value ]
-            ( breed = anima1s and header = "actions.completed" ) [ set actions.completed value ]
-            ( breed = anima1s and header = "age.in.ticks" ) [ set age.in.ticks value ]
-            ( breed = anima1s and header = "generation.number" ) [ set generation.number value ]
-            ( breed = anima1s and header = "my.mother" ) [ set my.mother value ]
-            ( breed = anima1s and header = "mother.identity" ) [ set mother.identity value ]
-            ( breed = anima1s and header = "father.identity" ) [ set father.identity value ]
-            ( breed = anima1s and header = "natal.group.identity" ) [ set natal.group.identity value ]
-            ( breed = anima1s and header = "natal.group.size" ) [ set natal.group.size value ]
-            ( breed = anima1s and header = "death.group.identity" ) [ set death.group.identity value ]
-            ( breed = anima1s and header = "death.group.size" ) [ set death.group.size value ]
-            ( breed = anima1s and header = "ticks.at.conception" ) [ set ticks.at.conception value ]
-            ( breed = anima1s and header = "ticks.at.birth" ) [ set ticks.at.birth value ]
-            ( breed = anima1s and header = "ticks.at.weaning" ) [ set ticks.at.weaning value ]
-            ( breed = anima1s and header = "ticks.at.sexual.maturity" ) [ set ticks.at.sexual.maturity value ]
-            ( breed = anima1s and header = "ticks.at.death" ) [ set ticks.at.death value ]
-            ( breed = anima1s and header = "adult.hidden.chance" ) [ set adult.hidden.chance value ]
-            ( breed = anima1s and ( header = "adult.living.chance" or header = "adult.survival.chance" ) ) [ set adult.survival.chance value ]
-            ( breed = anima1s and header = "adult.body.size" ) [ set adult.body.size value ]
-            ( breed = anima1s and header = "adult.body.shade" ) [ set adult.body.shade value ]
-            ( breed = anima1s and header = "adult.energy.supply" ) [ set adult.energy.supply value ]
-            ( breed = anima1s and header = "adult.bite.capacity" ) [ set adult.bite.capacity value ]
-            ( breed = anima1s and header = "adult.mutation.chance" ) [ set adult.mutation.chance value ]
-            ( breed = anima1s and header = "adult.sex.ratio" ) [ set adult.sex.ratio value ]
-            ( breed = anima1s and header = "adult.litter.size" ) [ set adult.litter.size value ]
-            ( breed = anima1s and header = "adult.conception.chance" ) [ set adult.conception.chance value ]
-            ( breed = anima1s and header = "adult.visual.angle" ) [ set adult.visual.angle value ]
-            ( breed = anima1s and header = "adult.visual.range" ) [ set adult.visual.range value ]
-            ( breed = anima1s and header = "adult.day.perception" ) [ set adult.day.perception value ]
-            ( breed = anima1s and header = "adult.night.perception" ) [ set adult.night.perception value ]
-            ( breed = anima1s and header = "adult.yellow.chance" ) [ set adult.yellow.chance value ]
-            ( breed = anima1s and header = "adult.red.chance" ) [ set adult.red.chance value ]
-            ( breed = anima1s and header = "adult.blue.chance" ) [ set adult.blue.chance value ]
-            ( breed = anima1s and header = "distance.traveled" ) [ set distance.traveled value ]
-            ( breed = anima1s and header = "mother.initiated.birth" ) [ set mother.initiated.birth value ]
-            ( breed = anima1s and header = "mother.initiated.weaning" ) [ set mother.initiated.weaning value ]
-            ( breed = anima1s and header = "whole.related.help.cost" ) [ set whole.related.help.cost value ]
-            ( breed = anima1s and header = "half.related.help.cost" ) [ set half.related.help.cost value ]
-            ( breed = anima1s and header = "fourth.related.help.cost" ) [ set fourth.related.help.cost value ]
-            ( breed = anima1s and header = "eighth.related.help.cost" ) [ set eighth.related.help.cost value ]
-            ( breed = anima1s and header = "not.related.help.cost" ) [ set not.related.help.cost value ]
-            ( breed = anima1s and header = "whole.related.attack.cost" ) [ set whole.related.attack.cost value ]
-            ( breed = anima1s and header = "half.related.attack.cost" ) [ set half.related.attack.cost value ]
-            ( breed = anima1s and header = "fourth.related.attack.cost" ) [ set fourth.related.attack.cost value ]
-            ( breed = anima1s and header = "eighth.related.attack.cost" ) [ set eighth.related.attack.cost value ]
-            ( breed = anima1s and header = "not.related.attack.cost" ) [ set not.related.attack.cost value ]
-            ( breed = anima1s and header = "foraging.gains" ) [ set foraging.gains value ]
-            ( breed = anima1s and header = "total.energy.gains" ) [ set total.energy.gains value ]
-            ( breed = anima1s and header = "total.energy.cost" ) [ set total.energy.cost value ]
-            ( breed = anima1s and header = "help.from.history" ) [ set help.from.history value ]
-            ( breed = anima1s and header = "attack.from.history" ) [ set attack.from.history value ]
-            ( breed = anima1s and header = "copulations.history" ) [ set copulations.history value ]
-            ( breed = anima1s and header = "conceptions.history" ) [ set conceptions.history value ]
-            ( breed = anima1s and header = "group.transfers.history" ) [ set group.transfers.history value ]
-            ( breed = anima1s and header = "infanticide.history" ) [ set infanticide.history value ]
-            ( breed = anima1s and header = "take.measurements" ) [ set take.measurements value ]
-            
-            ( breed = helpers and header = "helper-name" ) [ set helper-name value ]
-            ( breed = helpers and header = "helper-value" ) [ set helper-value ifelse-value ( is-string? value ) [ read-from-string value ] [ value ] ]
-
-            [ ])
-
-          set j j + 1 ]
-        set i i + 1 ] ]
+  ; Helper initialize
+  ask helpers [ set hidden? true ]
+  
+  ; create new my.identitys for everyone
+  let table-of-ids table:make
+  ask anima1s [
     
+    ifelse ( table:has-key? table-of-ids my.identity or my.identity = 9999999 )
+    [ let new-id random 9999999
+      table:put table-of-ids my.identity new-id
+      set my.identity new-id ]
     
-    ; Helper initialize
-    ask helpers [ set hidden? true ]
+    [ table:put table-of-ids my.identity my.identity ]]
+  
+  ; update carried items list
+  ask anima1s [
+    if ( is-string? carried.items and length carried.items > 0 ) [ set carried.items run-result carried.items ]
+    let new-carried-items []
+    ifelse ( not is-list? carried.items ) 
+    [ set carried.items [] ]
+    [ foreach carried.items [ itm ->
+      if ( is-number? itm ) [
+        let object nobody
+        if ( table:has-key? table-of-ids itm ) [ set object one-of anima1s with [ my.identity  = ( table:get table-of-ids itm ) ]]
+        if ( object != nobody ) [ set new-carried-items lput object new-carried-items ]]
+    ]]
+    if ( new-carried-items != [] ) [ set carried.items new-carried-items ]
+  ]
+  
+  ; update mother identity
+  ask anima1s [
+    if ( my.mother = 0 or my.mother = "nobody" ) [ set my.mother nobody ]
+    ifelse ( member? my.mother table:keys table-of-ids ) [
+      set my.mother one-of anima1s with [ table:get table-of-ids [my.mother] of myself = my.identity  ]
+      if ( my.mother != nobody ) [ set mother.identity [my.identity] of my.mother ] ] ; keep mother.identity matching the mother, as at birth
+    [ set my.mother nobody ]
+  ]
+  
+  ; general initialization of variables
+  ask anima1s [
     
-    ; create new my.identitys for everyone
-    let table-of-ids table:make
-    ask anima1s [
-      
-      ifelse ( table:has-key? table-of-ids my.identity or my.identity = 9999999 )
-      [ let new-id random 9999999
-        table:put table-of-ids my.identity new-id
-        set my.identity new-id ]
-      
-      [ table:put table-of-ids my.identity my.identity ]]
+    if ( take.measurements != FALSE ) [ set take.measurements TRUE ]
+    if ( not is-number? age.in.ticks or age.in.ticks < 0 ) [ set age.in.ticks 0 ]
     
-    ; update carried items list
-    ask anima1s [
-      if ( is-string? carried.items and length carried.items > 0 ) [ set carried.items run-result carried.items ]
-      let new-carried-items []
-      ifelse ( not is-list? carried.items ) 
-      [ set carried.items [] ]
-      [ foreach carried.items [ itm ->
-        if ( is-number? itm ) [
-          let object nobody
-          if ( table:has-key? table-of-ids itm ) [ set object one-of anima1s with [ my.identity  = ( table:get table-of-ids itm ) ]]
-          if ( object != nobody ) [ set new-carried-items lput object new-carried-items ]]
-      ]]
-      if ( new-carried-items != [] ) [ set carried.items new-carried-items ]
-    ]
-    
-    ; update mother identity
-    ask anima1s [
-      if ( my.mother = 0 or my.mother = "nobody" ) [ set my.mother nobody ]
-      ifelse ( member? my.mother table:keys table-of-ids ) [
-        set my.mother one-of anima1s with [ table:get table-of-ids [my.mother] of myself = my.identity  ]
-        if ( my.mother != nobody ) [ set mother.identity [my.identity] of my.mother ] ] ; keep mother.identity matching the mother, as at birth
-      [ set my.mother nobody ]
-    ]
-    
-    ; general initialization of variables
-    ask anima1s [
-      
-      if ( take.measurements != FALSE ) [ set take.measurements TRUE ]
-      if ( not is-number? age.in.ticks or age.in.ticks < 0 ) [ set age.in.ticks 0 ]
-      
-      ; initialize lists
-      set help.from.history []
-      set attack.from.history []
-      set group.transfers.history []
-      set copulations.history []
-      set conceptions.history []
-      set infanticide.history []
-      set decision.vectors []
-      set my.environment []
-      set actions.completed []
-      set label-color white
-      set solitary? ifelse-value ( count anima1s with [ group.identity = [group.identity] of myself ] > 1 ) [ false ] [ true ]
+    ; initialize lists
+    set help.from.history []
+    set attack.from.history []
+    set group.transfers.history []
+    set copulations.history []
+    set conceptions.history []
+    set infanticide.history []
+    set decision.vectors []
+    set my.environment []
+    set actions.completed []
+    set label-color white
+    set solitary? ifelse-value ( count anima1s with [ group.identity = [group.identity] of myself ] > 1 ) [ false ] [ true ]
 
-      ; compatibility with previous versions
-      if ( yellow.signal = 0 ) [ set yellow.signal false ]
-      if ( red.signal = 0 ) [ set red.signal false ]
-      if ( blue.signal = 0 ) [ set blue.signal false ]
-      if ( visual.angle = 0 ) [ set visual.angle 0.5 ]
-      if ( visual.range = 0 ) [ set visual.range 0.9 ]
-      if ( day.perception = 0 ) [ set day.perception 0.9 ]
-      if ( night.perception = 0 ) [ set night.perception 0.25 ]
-      if ( bite.capacity = 0 ) [ set bite.capacity 0.2 ]
-      if ( is.alive = 0 ) [ set is.alive true ]
-      if ( is.resting = 0 ) [ set is.resting false ]
-      if ( fully.decayed = 0 ) [ set fully.decayed false ]
-      if ( hidden.chance = 0 ) [ set hidden.chance 0 ]
-      if ( mother.initiated.birth = 0 ) [ set mother.initiated.birth false ]
-      if ( mother.initiated.weaning = 0 ) [ set mother.initiated.weaning false ]
+    ; compatibility with previous versions
+    if ( yellow.signal = 0 ) [ set yellow.signal false ]
+    if ( red.signal = 0 ) [ set red.signal false ]
+    if ( blue.signal = 0 ) [ set blue.signal false ]
+    if ( visual.angle = 0 ) [ set visual.angle 0.5 ]
+    if ( visual.range = 0 ) [ set visual.range 0.9 ]
+    if ( day.perception = 0 ) [ set day.perception 0.9 ]
+    if ( night.perception = 0 ) [ set night.perception 0.25 ]
+    if ( bite.capacity = 0 ) [ set bite.capacity 0.2 ]
+    if ( is.alive = 0 ) [ set is.alive true ]
+    if ( is.resting = 0 ) [ set is.resting false ]
+    if ( fully.decayed = 0 ) [ set fully.decayed false ]
+    if ( hidden.chance = 0 ) [ set hidden.chance 0 ]
+    if ( mother.initiated.birth = 0 ) [ set mother.initiated.birth false ]
+    if ( mother.initiated.weaning = 0 ) [ set mother.initiated.weaning false ]
 
-      ; This individual came out of a file, so it was not born during this simulation. Set
-      ; unconditionally rather than only when unset: a population saved mid-run may well carry
-      ; born.in.simulation = true from the run that produced it, and that must not carry over.
-      ; generation.number, by contrast, is left exactly as the file recorded it, so it keeps
-      ; meaning true lineage depth across runs.
-      set born.in.simulation false
+    ; This individual came out of a file, so it was not born during this simulation. Set
+    ; unconditionally rather than only when unset: a population saved mid-run may well carry
+    ; born.in.simulation = true from the run that produced it, and that must not carry over.
+    ; generation.number, by contrast, is left exactly as the file recorded it, so it keeps
+    ; meaning true lineage depth across runs.
+    set born.in.simulation false
 
-      set shape get-shape ; since this is automatically generated each timestep, it does not matter what is in csv file, more compatible this way
-      update-appearance ; One the agent is updated with its attributes, update its appearance to match
-    ]
+    set shape get-shape ; since this is automatically generated each timestep, it does not matter what is in csv file, more compatible this way
+    update-appearance ; One the agent is updated with its attributes, update its appearance to match
+  ]
 
-    update-metafile "population" population (word "POPULATION IMPORTED " population )
+  update-metafile "population" population (word "POPULATION IMPORTED " population )
 
-  ][ set population "" ] ; If the population file cannot be found, set the population textbox to blank
+end
 
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- GET THE POPULATION FILE PATH
+;
+; The file named in the population textbox: first in the experiment folder, then in the data folder. Reports ""
+; if it is in neither.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to-report get-population-file-path
+  set code-location "get-population-file-path"
+  let file-path ( word path-to-experiment population ".csv" ) ; first try accessing file in designated file path
+  if not file-exists? file-path [ set file-path ( word "../data/" population ".csv" ) ] ; then try the data folder
+  report ifelse-value ( file-exists? file-path ) [ file-path ] [ "" ] ; check both locations
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- CREATE THE POPULATION FROM THE ROWS OF THE FILE
+;
+; One new turtle for each row of DATA-BLOCK. Each cell of the row is set by set-population-column, using the
+; column name in the same place in HEADER-BLOCK.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to create-population-from-rows [ header-block data-block ]
+  set code-location "create-population-from-rows"
+  foreach data-block [ row -> ; FOR EACH row in the DATA-BLOCK create a generic turtle
+    create-turtles 1 [
+      let j 0 ; index of the current column
+      foreach header-block [ header -> ; FOR EACH header set the turtle's state variable from that column
+        set-population-column header item j row
+        set j j + 1 ] ] ]
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- SET ONE COLUMN OF A POPULATION FILE
+;
+; Sets the variable that column HEADER names to VALUE, for the turtle running this. Columns every turtle has come
+; first, then columns only anima1s have, then columns only helpers have, as in GenoScope. A column the turtle does
+; not have is ignored. The breed column decides which columns apply, so it must come before them in the file; it
+; is first in every shipped file. Older column names, such as living.chance and female.fertility, are still read.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to set-population-column [ header value ]
+  set code-location "set-population-column"
+  (ifelse
+
+    ( header = "breed" ) [ set breed run-result value ]
+    ( header = "color" ) [ set color value ]
+    ( header = "heading" ) [ set heading value ]
+    ( header = "xcor" ) [ set xcor value ]
+    ( header = "ycor" ) [ set ycor value ]
+    ( header = "label" ) [ set label value ]
+    ( header = "label-color" ) [ set label-color value ]
+    ( header = "hidden?" ) [ set hidden? value ]
+    ( header = "size" ) [ set size value ]
+    ( header = "pen-size" ) [ set pen-size value ]
+    ( header = "pen-mode" ) [ set pen-mode value ]
+
+    ( breed = anima1s ) [
+      (ifelse
+        ( header = "my.identity" or header = "meta.id" ) [ set my.identity value ]
+        ( header = "age" or header = "age.in.ticks" ) [ set age.in.ticks value ]
+        ( header = "biological.sex" ) [ set biological.sex value ]
+        ( header = "life.history" ) [ set life.history value ]
+        ( header = "fertility.status" or header = "female.fertility" ) [ set fertility.status value ]
+        ( header = "group.identity" ) [ set group.identity value ]
+        ( header = "is.alive" ) [ set is.alive value ]
+        ( header = "yellow.signal" ) [ set yellow.signal value ]
+        ( header = "red.signal" ) [ set red.signal value ]
+        ( header = "blue.signal" ) [ set blue.signal value ]
+        ( header = "body.size" ) [ set body.size value ]
+        ( header = "body.shade" ) [ set body.shade value ]
+        ( header = "is.resting" ) [ set is.resting value ]
+        ( header = "identity.I" ) [ set identity.I value ]
+        ( header = "identity.II" ) [ set identity.II value ]
+        ( header = "carried.items" ) [ set carried.items value ]
+        ( header = "hidden.chance" ) [ set hidden.chance value ]
+        ( header = "fully.decayed" ) [ set fully.decayed value ]
+        ( header = "living.chance" or header = "survival.chance" ) [ set survival.chance value ]
+        ( header = "energy.supply" ) [ set energy.supply value ]
+        ( header = "bite.capacity" ) [ set bite.capacity value ]
+        ( header = "mutation.chance" ) [ set mutation.chance value ]
+        ( header = "sex.ratio" ) [ set sex.ratio value ]
+        ( header = "litter.size" ) [ set litter.size value ]
+        ( header = "conception.chance" ) [ set conception.chance value ]
+        ( header = "visual.angle" ) [ set visual.angle value ]
+        ( header = "visual.range" ) [ set visual.range value ]
+        ( header = "day.perception" ) [ set day.perception value ]
+        ( header = "night.perception" ) [ set night.perception value ]
+        ( header = "yellow.chance" ) [ set yellow.chance value ]
+        ( header = "red.chance" ) [ set red.chance value ]
+        ( header = "blue.chance" ) [ set blue.chance value ]
+        ( header = "birthing.chance" ) [ set birthing.chance value ]
+        ( header = "weaning.chance" ) [ set weaning.chance value ]
+        ( header = "infancy.chance" ) [ set infancy.chance value ]
+        ( header = "juvenility.chance" ) [ set juvenility.chance value ]
+        ( header = "adulthood.chance" ) [ set adulthood.chance value ]
+        ( header = "x.magnitude" ) [ set x.magnitude value ]
+        ( header = "y.magnitude" ) [ set y.magnitude value ]
+        ( header = "chromosome.I" ) [ set chromosome.I csv:from-string value ]
+        ( header = "chromosome.II" ) [ set chromosome.II csv:from-string value ]
+        ( header = "my.environment" ) [ set my.environment value ]
+        ( header = "decision.vectors" ) [ set decision.vectors value ]
+        ( header = "actions.completed" ) [ set actions.completed value ]
+        ( header = "generation.number" ) [ set generation.number value ]
+        ( header = "my.mother" ) [ set my.mother value ]
+        ( header = "mother.identity" ) [ set mother.identity value ]
+        ( header = "father.identity" ) [ set father.identity value ]
+        ( header = "natal.group.identity" ) [ set natal.group.identity value ]
+        ( header = "natal.group.size" ) [ set natal.group.size value ]
+        ( header = "death.group.identity" ) [ set death.group.identity value ]
+        ( header = "death.group.size" ) [ set death.group.size value ]
+        ( header = "ticks.at.conception" ) [ set ticks.at.conception value ]
+        ( header = "ticks.at.birth" ) [ set ticks.at.birth value ]
+        ( header = "ticks.at.weaning" ) [ set ticks.at.weaning value ]
+        ( header = "ticks.at.sexual.maturity" ) [ set ticks.at.sexual.maturity value ]
+        ( header = "ticks.at.death" ) [ set ticks.at.death value ]
+        ( header = "adult.hidden.chance" ) [ set adult.hidden.chance value ]
+        ( header = "adult.living.chance" or header = "adult.survival.chance" ) [ set adult.survival.chance value ]
+        ( header = "adult.body.size" ) [ set adult.body.size value ]
+        ( header = "adult.body.shade" ) [ set adult.body.shade value ]
+        ( header = "adult.energy.supply" ) [ set adult.energy.supply value ]
+        ( header = "adult.bite.capacity" ) [ set adult.bite.capacity value ]
+        ( header = "adult.mutation.chance" ) [ set adult.mutation.chance value ]
+        ( header = "adult.sex.ratio" ) [ set adult.sex.ratio value ]
+        ( header = "adult.litter.size" ) [ set adult.litter.size value ]
+        ( header = "adult.conception.chance" ) [ set adult.conception.chance value ]
+        ( header = "adult.visual.angle" ) [ set adult.visual.angle value ]
+        ( header = "adult.visual.range" ) [ set adult.visual.range value ]
+        ( header = "adult.day.perception" ) [ set adult.day.perception value ]
+        ( header = "adult.night.perception" ) [ set adult.night.perception value ]
+        ( header = "adult.yellow.chance" ) [ set adult.yellow.chance value ]
+        ( header = "adult.red.chance" ) [ set adult.red.chance value ]
+        ( header = "adult.blue.chance" ) [ set adult.blue.chance value ]
+        ( header = "distance.traveled" ) [ set distance.traveled value ]
+        ( header = "mother.initiated.birth" ) [ set mother.initiated.birth value ]
+        ( header = "mother.initiated.weaning" ) [ set mother.initiated.weaning value ]
+        ( header = "whole.related.help.cost" ) [ set whole.related.help.cost value ]
+        ( header = "half.related.help.cost" ) [ set half.related.help.cost value ]
+        ( header = "fourth.related.help.cost" ) [ set fourth.related.help.cost value ]
+        ( header = "eighth.related.help.cost" ) [ set eighth.related.help.cost value ]
+        ( header = "not.related.help.cost" ) [ set not.related.help.cost value ]
+        ( header = "whole.related.attack.cost" ) [ set whole.related.attack.cost value ]
+        ( header = "half.related.attack.cost" ) [ set half.related.attack.cost value ]
+        ( header = "fourth.related.attack.cost" ) [ set fourth.related.attack.cost value ]
+        ( header = "eighth.related.attack.cost" ) [ set eighth.related.attack.cost value ]
+        ( header = "not.related.attack.cost" ) [ set not.related.attack.cost value ]
+        ( header = "foraging.gains" ) [ set foraging.gains value ]
+        ( header = "total.energy.gains" ) [ set total.energy.gains value ]
+        ( header = "total.energy.cost" ) [ set total.energy.cost value ]
+        ( header = "help.from.history" ) [ set help.from.history value ]
+        ( header = "attack.from.history" ) [ set attack.from.history value ]
+        ( header = "copulations.history" ) [ set copulations.history value ]
+        ( header = "conceptions.history" ) [ set conceptions.history value ]
+        ( header = "group.transfers.history" ) [ set group.transfers.history value ]
+        ( header = "infanticide.history" ) [ set infanticide.history value ]
+        ( header = "take.measurements" ) [ set take.measurements value ]
+        [ ]) ]
+
+    ( breed = helpers ) [
+      (ifelse
+        ( header = "helper-name" ) [ set helper-name value ]
+        ( header = "helper-value" ) [ set helper-value ifelse-value ( is-string? value ) [ read-from-string value ] [ value ] ]
+        [ ]) ]
+
+    [ ])
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;   
