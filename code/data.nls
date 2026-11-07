@@ -493,7 +493,6 @@ to save-population ; create popup window if can't find file location (maybe fold
     )
 
     ask anima1s with [ is.alive ] [
-      ;if ( is-anima1? self ) [ set my.mother ifelse-value ( my.mother != nobody ) [ [my.identity] of my.mother ] [ nobody ] ]
 
       let data-list []
 
@@ -561,8 +560,6 @@ to save-population ; create popup window if can't find file location (maybe fold
         set data-list lput value data-list ]
 
       set body lput data-list body
-
-      if ( is-anima1? self ) [ set my.mother ifelse-value ( my.mother != nobody ) [ one-of anima1s with [ my.identity  = [my.mother] of myself ]] [ nobody ] ]
 
     ]
 
