@@ -1116,7 +1116,7 @@ end
 to run-setup-verification-data
   set code-location "run-setup-verification-data"
 
-  ; The import path these check: data.nls import-population (~150-385) and import-genotype (~594).
+  ; The import path these check: data.nls import-population and import-genotype, and the subroutines each calls.
   ; Read this list before refactoring either one -- it is the safety net.
 
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
@@ -4394,7 +4394,7 @@ to-report assert-males-per-group
 end
 
 to-report verification-recognized-headers
-  ; Every header import-population acts on (data.nls). Generated from that procedure by
+  ; Every header import-population acts on (data.nls set-population-column). Generated from it by
   ; docs/build-systems-nls.py -- regenerate after adding a column to the importer.
   report [ "actions.completed" "adult.bite.capacity" "adult.blue.chance" "adult.body.shade" "adult.body.size" "adult.conception.chance" "adult.day.perception" "adult.energy.supply" "adult.hidden.chance" "adult.litter.size" "adult.living.chance" "adult.mutation.chance" "adult.night.perception" "adult.red.chance" "adult.sex.ratio" "adult.survival.chance" "adult.visual.angle" "adult.visual.range" "adult.yellow.chance" "adulthood.chance" "age" "age.in.ticks" "attack.from.history" "biological.sex" "birthing.chance" "bite.capacity" "blue.chance" "blue.signal" "body.shade" "body.size" "breed" "carried.items" "chromosome.I" "chromosome.II" "color" "conception.chance" "conceptions.history" "copulations.history" "day.perception" "death.group.identity" "death.group.size" "decision.vectors" "distance.traveled" "eighth.related.attack.cost" "eighth.related.help.cost" "energy.supply" "father.identity" "female.fertility" "fertility.status" "foraging.gains" "fourth.related.attack.cost" "fourth.related.help.cost" "fully.decayed" "generation.number" "group.identity" "group.transfers.history" "half.related.attack.cost" "half.related.help.cost" "heading" "help.from.history" "helper-name" "helper-value" "hidden.chance" "hidden?" "identity.I" "identity.II" "infancy.chance" "infanticide.history" "is.alive" "is.resting" "juvenility.chance" "label" "label-color" "life.history" "litter.size" "living.chance" "meta.id" "mother.identity" "mother.initiated.birth" "mother.initiated.weaning" "mutation.chance" "my.environment" "my.identity" "my.mother" "natal.group.identity" "natal.group.size" "night.perception" "not.related.attack.cost" "not.related.help.cost" "pen-mode" "pen-size" "red.chance" "red.signal" "sex.ratio" "size" "survival.chance" "take.measurements" "ticks.at.birth" "ticks.at.conception" "ticks.at.death" "ticks.at.sexual.maturity" "ticks.at.weaning" "total.energy.cost" "total.energy.gains" "visual.angle" "visual.range" "weaning.chance" "whole.related.attack.cost" "whole.related.help.cost" "x.magnitude" "xcor" "y.magnitude" "ycor" "yellow.chance" "yellow.signal" ]
 end
