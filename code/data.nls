@@ -171,87 +171,11 @@ to import-population
 
   ; Helper initialize
   ask helpers [ set hidden? true ]
-  
-  ; create new my.identitys for everyone
-  let table-of-ids table:make
-  ask anima1s [
-    
-    ifelse ( table:has-key? table-of-ids my.identity or my.identity = 9999999 )
-    [ let new-id random 9999999
-      table:put table-of-ids my.identity new-id
-      set my.identity new-id ]
-    
-    [ table:put table-of-ids my.identity my.identity ]]
-  
-  ; update carried items list
-  ask anima1s [
-    if ( is-string? carried.items and length carried.items > 0 ) [ set carried.items run-result carried.items ]
-    let new-carried-items []
-    ifelse ( not is-list? carried.items ) 
-    [ set carried.items [] ]
-    [ foreach carried.items [ itm ->
-      if ( is-number? itm ) [
-        let object nobody
-        if ( table:has-key? table-of-ids itm ) [ set object one-of anima1s with [ my.identity  = ( table:get table-of-ids itm ) ]]
-        if ( object != nobody ) [ set new-carried-items lput object new-carried-items ]]
-    ]]
-    if ( new-carried-items != [] ) [ set carried.items new-carried-items ]
-  ]
-  
-  ; update mother identity
-  ask anima1s [
-    if ( my.mother = 0 or my.mother = "nobody" ) [ set my.mother nobody ]
-    ifelse ( member? my.mother table:keys table-of-ids ) [
-      set my.mother one-of anima1s with [ table:get table-of-ids [my.mother] of myself = my.identity  ]
-      if ( my.mother != nobody ) [ set mother.identity [my.identity] of my.mother ] ] ; keep mother.identity matching the mother, as at birth
-    [ set my.mother nobody ]
-  ]
-  
-  ; general initialization of variables
-  ask anima1s [
-    
-    if ( take.measurements != FALSE ) [ set take.measurements TRUE ]
-    if ( not is-number? age.in.ticks or age.in.ticks < 0 ) [ set age.in.ticks 0 ]
-    
-    ; initialize lists
-    set help.from.history []
-    set attack.from.history []
-    set group.transfers.history []
-    set copulations.history []
-    set conceptions.history []
-    set infanticide.history []
-    set decision.vectors []
-    set my.environment []
-    set actions.completed []
-    set label-color white
-    set solitary? ifelse-value ( count anima1s with [ group.identity = [group.identity] of myself ] > 1 ) [ false ] [ true ]
 
-    ; compatibility with previous versions
-    if ( yellow.signal = 0 ) [ set yellow.signal false ]
-    if ( red.signal = 0 ) [ set red.signal false ]
-    if ( blue.signal = 0 ) [ set blue.signal false ]
-    if ( visual.angle = 0 ) [ set visual.angle 0.5 ]
-    if ( visual.range = 0 ) [ set visual.range 0.9 ]
-    if ( day.perception = 0 ) [ set day.perception 0.9 ]
-    if ( night.perception = 0 ) [ set night.perception 0.25 ]
-    if ( bite.capacity = 0 ) [ set bite.capacity 0.2 ]
-    if ( is.alive = 0 ) [ set is.alive true ]
-    if ( is.resting = 0 ) [ set is.resting false ]
-    if ( fully.decayed = 0 ) [ set fully.decayed false ]
-    if ( hidden.chance = 0 ) [ set hidden.chance 0 ]
-    if ( mother.initiated.birth = 0 ) [ set mother.initiated.birth false ]
-    if ( mother.initiated.weaning = 0 ) [ set mother.initiated.weaning false ]
-
-    ; This individual came out of a file, so it was not born during this simulation. Set
-    ; unconditionally rather than only when unset: a population saved mid-run may well carry
-    ; born.in.simulation = true from the run that produced it, and that must not carry over.
-    ; generation.number, by contrast, is left exactly as the file recorded it, so it keeps
-    ; meaning true lineage depth across runs.
-    set born.in.simulation false
-
-    set shape get-shape ; since this is automatically generated each timestep, it does not matter what is in csv file, more compatible this way
-    update-appearance ; One the agent is updated with its attributes, update its appearance to match
-  ]
+  let table-of-ids assign-imported-identities ; create new my.identitys for everyone
+  update-carried-items table-of-ids
+  update-mother-links table-of-ids
+  initialize-imported-anima1s
 
   update-metafile "population" population (word "POPULATION IMPORTED " population )
 
@@ -421,6 +345,135 @@ to set-population-column [ header value ]
         [ ]) ]
 
     [ ])
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- GIVE EVERY IMPORTED ANIMA1 A UNIQUE IDENTITY
+;
+; Reports a table from each identity in the file to the identity the animal now has. An animal keeps the
+; file's identity unless another animal already has it or it is the placeholder 9999999; then it gets a new
+; random one.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to-report assign-imported-identities
+  set code-location "assign-imported-identities"
+  let table-of-ids table:make
+  ask anima1s [
+    
+    ifelse ( table:has-key? table-of-ids my.identity or my.identity = 9999999 )
+    [ let new-id random 9999999
+      table:put table-of-ids my.identity new-id
+      set my.identity new-id ]
+    
+    [ table:put table-of-ids my.identity my.identity ]]
+  report table-of-ids
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- UPDATE CARRIED ITEMS
+;
+; Turns the identity numbers in each carried.items list back into the animals they name. An identity that is
+; not in TABLE-OF-IDS is dropped.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to update-carried-items [ table-of-ids ]
+  set code-location "update-carried-items"
+  ask anima1s [
+    if ( is-string? carried.items and length carried.items > 0 ) [ set carried.items run-result carried.items ]
+    let new-carried-items []
+    ifelse ( not is-list? carried.items ) 
+    [ set carried.items [] ]
+    [ foreach carried.items [ itm ->
+      if ( is-number? itm ) [
+        let object nobody
+        if ( table:has-key? table-of-ids itm ) [ set object one-of anima1s with [ my.identity  = ( table:get table-of-ids itm ) ]]
+        if ( object != nobody ) [ set new-carried-items lput object new-carried-items ]]
+    ]]
+    if ( new-carried-items != [] ) [ set carried.items new-carried-items ]
+  ]
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- UPDATE MOTHER LINKS
+;
+; Turns each my.mother identity number back into the mother it names, and sets mother.identity to match, as
+; birth does. A mother who is not in the file leaves my.mother as nobody.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to update-mother-links [ table-of-ids ]
+  set code-location "update-mother-links"
+  ask anima1s [
+    if ( my.mother = 0 or my.mother = "nobody" ) [ set my.mother nobody ]
+    ifelse ( member? my.mother table:keys table-of-ids ) [
+      set my.mother one-of anima1s with [ table:get table-of-ids [my.mother] of myself = my.identity  ]
+      if ( my.mother != nobody ) [ set mother.identity [my.identity] of my.mother ] ] ; keep mother.identity matching the mother, as at birth
+    [ set my.mother nobody ]
+  ]
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- INITIALIZE IMPORTED ANIMA1S
+;
+; Starts every imported animal afresh: empty history lists, defaults for columns older files left out, not
+; born in this simulation, and a shape and appearance worked out from its attributes.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to initialize-imported-anima1s
+  set code-location "initialize-imported-anima1s"
+  ask anima1s [
+    
+    if ( take.measurements != FALSE ) [ set take.measurements TRUE ]
+    if ( not is-number? age.in.ticks or age.in.ticks < 0 ) [ set age.in.ticks 0 ]
+    
+    ; initialize lists
+    set help.from.history []
+    set attack.from.history []
+    set group.transfers.history []
+    set copulations.history []
+    set conceptions.history []
+    set infanticide.history []
+    set decision.vectors []
+    set my.environment []
+    set actions.completed []
+    set label-color white
+    set solitary? ifelse-value ( count anima1s with [ group.identity = [group.identity] of myself ] > 1 ) [ false ] [ true ]
+
+    apply-older-file-defaults
+
+    ; This individual came out of a file, so it was not born during this simulation. Set
+    ; unconditionally rather than only when unset: a population saved mid-run may well carry
+    ; born.in.simulation = true from the run that produced it, and that must not carry over.
+    ; generation.number, by contrast, is left exactly as the file recorded it, so it keeps
+    ; meaning true lineage depth across runs.
+    set born.in.simulation false
+
+    set shape get-shape ; since this is automatically generated each timestep, it does not matter what is in csv file, more compatible this way
+    update-appearance ; One the agent is updated with its attributes, update its appearance to match
+  ]
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- APPLY DEFAULTS FOR COLUMNS OLDER FILES LEAVE OUT
+;
+; Turtle procedure. A column missing from the file leaves its variable at 0, so 0 is replaced by the default.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to apply-older-file-defaults ; turtle procedure
+  set code-location "apply-older-file-defaults"
+  if ( yellow.signal = 0 ) [ set yellow.signal false ]
+  if ( red.signal = 0 ) [ set red.signal false ]
+  if ( blue.signal = 0 ) [ set blue.signal false ]
+  if ( visual.angle = 0 ) [ set visual.angle 0.5 ]
+  if ( visual.range = 0 ) [ set visual.range 0.9 ]
+  if ( day.perception = 0 ) [ set day.perception 0.9 ]
+  if ( night.perception = 0 ) [ set night.perception 0.25 ]
+  if ( bite.capacity = 0 ) [ set bite.capacity 0.2 ]
+  if ( is.alive = 0 ) [ set is.alive true ]
+  if ( is.resting = 0 ) [ set is.resting false ]
+  if ( fully.decayed = 0 ) [ set fully.decayed false ]
+  if ( hidden.chance = 0 ) [ set hidden.chance 0 ]
+  if ( mother.initiated.birth = 0 ) [ set mother.initiated.birth false ]
+  if ( mother.initiated.weaning = 0 ) [ set mother.initiated.weaning false ]
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;   
