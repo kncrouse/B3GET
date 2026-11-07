@@ -257,6 +257,15 @@ to run-verification-suite [ run-name seed-list ticks-per-file verify-every ]
     ]
   ]
 
+  ; Saving and loading back (data.nls). It runs once, after every test file, so the random numbers
+  ; it uses cannot change what any other check sees.
+  carefully [
+    run-save-and-reload-test first seed-list
+    set all-rows ( sentence all-rows ( verification-tag-rows first seed-list "save-and-reload" "saving" setup-verification-log ) )
+  ] [
+    set all-rows lput ( verification-error-row first seed-list "save-and-reload" error-message ) all-rows
+  ]
+
   ; Put the interface back the way it was.
   set population item 0 saved-settings
   set genotype item 1 saved-settings
@@ -326,6 +335,129 @@ to-report run-test-file [ file-name seed-value ticks-per-file verify-every exerc
     set rows lput ( verification-error-row seed-value file-name error-message ) rows
   ]
   report rows
+end
+
+to run-save-and-reload-test [ seed-value ]
+  ; Saves a population and a genotype and loads them back: data.nls's save-population,
+  ; import-population, save-genotype and import-genotype, which nothing else in the suite runs.
+  ;
+  ; HOW. supply-and-demand names mothers, so it is set up and run 20 timesteps. It has no helpers,
+  ; so three are made: a number, a word and true. The population is saved, every turtle removed,
+  ; and the saved file imported. That population is saved again and the two files are compared
+  ; column by column, matching animals by my.identity. Last, one animal's genotype is saved and
+  ; imported back. The test files are deleted at the start, because an existing population file
+  ; opens a yes-or-no popup that a headless run cannot answer, and again at the end.
+  set code-location "run-save-and-reload-test"
+
+  setup-test-file ( first filter [ f -> item 0 f = "supply-and-demand" ] verification-test-files ) seed-value
+  repeat 20 [ go ]
+  reset-setup-verification-log                                 ; setup's clear-all has run, so the log starts here
+
+  create-helpers 1 [ set helper-name "plant-quality" set helper-value 7 set hidden? true ]
+  create-helpers 1 [ set helper-name "model-structure" set helper-value "aspatial" set hidden? true ]
+  create-helpers 1 [ set helper-name "record-individuals" set helper-value true set hidden? true ]
+
+  let first-file ( word path-to-experiment "verification-save-test-1.csv" )
+  let second-file ( word path-to-experiment "verification-save-test-2.csv" )
+  let genotype-file ( word path-to-experiment "verification-genotype-test.txt" )
+  foreach ( list first-file second-file genotype-file ) [ f -> if ( file-exists? f ) [ file-delete f ] ]
+
+  ; What should come back. Only living animals are saved, so a mother or a carried animal that is
+  ; not alive has no row, and its link cannot come back.
+  let saved-anima1s sort anima1s with [ is.alive ]
+  let saved-ids map [ a -> [my.identity] of a ] saved-anima1s
+  let mother-links-before map [ a -> [my.mother] of a ] saved-anima1s
+  let mothers-expected map [ a -> [ ifelse-value ( my.mother != nobody and member? my.mother saved-anima1s )
+    [ [my.identity] of my.mother ] [ nobody ] ] of a ] saved-anima1s
+  let carried-expected map [ a -> [ map [ c -> [my.identity] of c ]
+    filter [ c -> is-anima1? c and member? c saved-anima1s ] carried.items ] of a ] saved-anima1s
+  let helpers-before map [ h -> [ ( list helper-name helper-value ) ] of h ] sort helpers
+
+  ; Save. The running simulation keeps its mother links (D9, fixed in V140-030).
+  set population "verification-save-test-1"
+  save-population
+  add-to-setup-log "save-population" "save-keeps-every-mother-link" 0
+    length filter [ i -> [my.mother] of item i saved-anima1s != item i mother-links-before ] range length saved-anima1s
+
+  ; Remove every turtle and load the saved file.
+  ask turtles [ die ]
+  import-population
+  let by-id table:make
+  foreach sort anima1s [ a -> table:put by-id [my.identity] of a a ]
+  add-to-setup-log "import-population" "reload-gives-one-animal-per-saved-row" length saved-anima1s count anima1s
+  add-to-setup-log "import-population" "reload-keeps-every-identity" 0
+    length filter [ i -> not table:has-key? by-id i ] saved-ids
+
+  let mother-mismatches 0
+  let carried-mismatches 0
+  ( foreach saved-ids mothers-expected carried-expected [ [ i m c ] ->
+    ifelse ( table:has-key? by-id i ) [
+      let a table:get by-id i
+      if ( [ ifelse-value ( my.mother != nobody ) [ [my.identity] of my.mother ] [ nobody ] ] of a != m )
+      [ set mother-mismatches mother-mismatches + 1 ]
+      if ( [ map [ x -> ifelse-value ( is-anima1? x ) [ [my.identity] of x ] [ x ] ] carried.items ] of a != c )
+      [ set carried-mismatches carried-mismatches + 1 ]
+    ] [
+      set mother-mismatches mother-mismatches + 1
+      set carried-mismatches carried-mismatches + 1
+    ] ] )
+  add-to-setup-log "import-population" "reload-keeps-every-mother" 0 mother-mismatches
+  add-to-setup-log "import-population" "reload-keeps-every-carried-animal" 0 carried-mismatches
+  add-to-setup-log "import-population" "reload-keeps-every-helper" helpers-before
+    map [ h -> [ ( list helper-name helper-value ) ] of h ] sort helpers
+
+  ; Save the reloaded population and compare the two files column by column.
+  set population "verification-save-test-2"
+  save-population
+  add-to-setup-log "save-population" "reload-then-save-writes-the-same-columns" []
+    saved-columns-that-differ first-file second-file
+
+  ; The genotype: save one animal's chromosomes, import them into every animal, and compare.
+  let genotype-animal first sort anima1s
+  let chromosomes-before [ ( list chromosome.I chromosome.II ) ] of genotype-animal
+  set genotype "verification-genotype-test"
+  ask genotype-animal [ save-genotype ]
+  import-genotype
+  add-to-setup-log "import-genotype" "genotype-reload-gives-the-same-chromosomes" true
+    ( [ ( list chromosome.I chromosome.II ) ] of genotype-animal = chromosomes-before )
+
+  foreach ( list first-file second-file genotype-file ) [ f -> if ( file-exists? f ) [ file-delete f ] ]
+end
+
+to-report saved-columns-that-differ [ file-a file-b ]
+  ; The columns whose value differs in at least one row between two saved population files, in
+  ; alphabetical order. Animal rows are matched by my.identity and helper rows by their order.
+  ; "missing-row" means a row in the first file has no partner in the second.
+  let rows-a csv:from-file file-a
+  let rows-b csv:from-file file-b
+  let header first rows-a
+  let id-column position "my.identity" header
+  let breed-column position "breed" header
+
+  let animal-rows-b table:make
+  let helper-rows-b []
+  foreach but-first rows-b [ r ->
+    ifelse ( item breed-column r = "helpers" )
+    [ set helper-rows-b lput r helper-rows-b ]
+    [ table:put animal-rows-b item id-column r r ] ]
+
+  let differing []
+  if ( header != first rows-b ) [ set differing lput "header" differing ]
+  if ( length rows-a != length rows-b ) [ set differing lput "row-count" differing ]
+  let helper-index 0
+  foreach but-first rows-a [ r ->
+    let partner []
+    ifelse ( item breed-column r = "helpers" ) [
+      if ( helper-index < length helper-rows-b ) [ set partner item helper-index helper-rows-b ]
+      set helper-index helper-index + 1
+    ] [
+      if ( table:has-key? animal-rows-b item id-column r ) [ set partner table:get animal-rows-b item id-column r ]
+    ]
+    ifelse ( length partner != length r ) [ set differing lput "missing-row" differing ] [
+      ( foreach header r partner [ [ column value partner-value ] ->
+        if ( value != partner-value ) [ set differing lput column differing ] ] ) ]
+  ]
+  report sort remove-duplicates differing
 end
 
 to setup-test-file [ test-file seed-value ]
@@ -420,8 +552,9 @@ to run-runtime-verification
     run-runtime-verification-main                              ; B3GET.nlogox
   ]
 
-  ; TODO: data.nls's runtime path is save-population / save-genotype, which nothing tests yet;
-  ; results.nls has no runtime checks either. Each gets its own group here when it does.
+  ; data.nls's runtime path, save-population and save-genotype, is tested once per suite by
+  ; run-save-and-reload-test, not here. results.nls has no runtime checks yet; it gets its own
+  ; group here when it does.
 
 end
 
