@@ -14,17 +14,23 @@
 ;  88    .8P 88     88     88    88     88
 ;  8888888P  88     88     dP    88     88
 ;
-; This extension handles the creation and use of data files, which are stored in
-; a folder named "data." There is a single metafile, which contains timestamped information on interface
-; button clicks to keep a record of user activities. Population csv files contain complete
-; information about the state of a collection of individuals. The user can create a new population
-; file to save individuals from a simulation. Later, the user can import these individuals into
-; a new simulation. Likewise, the user can save and import genotype txt files, which contain
-; complete information on the genotype of an individual.
+; This extension handles the files B3GET reads and writes outside a simulation. A population file
+; (csv) holds a starting population: one row for each living animal and one for each helper.
+; Saving a population writes enough to start a new simulation from it, not a full record, so an
+; animal's histories begin again when it is imported. A genotype file (txt) holds the chromosomes
+; of one individual. Files are read from the experiment folder first and then the data folder,
+; and saved to the experiment folder. Every save and import is also recorded in the metafile,
+; results/metafile.csv, which keeps a timestamped record of interface activity.
 ;
 ; © 2021 K N Crouse
 ;
 ; =================================================================================================================== ;
+
+; =================================================================================================================== ;
+; METAFILE
+; =================================================================================================================== ;
+
+; ------------------------------------------------------------------------------------------------------------------- ;
 ;
 ; CREATE OR UPDATE METAFILE WHEN USER INTERACTS WITH B3GET
 ;
@@ -33,7 +39,7 @@
 ; Each interaction is saved as a new row within the "metafile.csv" file and each column records
 ; information of interest regarding that interaction, such as the name of the current simulation,
 ; the type of interaction currently underway, and current simulation parameter settings. This
-; information is located in B3GET > data > metafile.csv.
+; information is located in B3GET > results > metafile.csv.
 ;
 ; ENTRY: type-of-interaction | The type of interaction or button click that called this subroutine
 ;
@@ -127,7 +133,7 @@ to update-metafile [ type-of-interaction name-of-file metafile-notes ]
 
 end
 
-; ------------------------------------------------------------------------------------------------------------------- ;   
+; =================================================================================================================== ;
 ;
 ;                                      dP            dP   oo
 ;                                      88            88
@@ -138,7 +144,9 @@ end
 ;  88                88
 ;  dP                dP
 ;
-; ------------------------------------------------------------------------------------------------------------------- ;   
+; =================================================================================================================== ;
+
+; ------------------------------------------------------------------------------------------------------------------- ;
 ; CREATE A SET OF AGENTS FROM INFORMATION STORED IN A POPULATION FILE
 ;
 ; This subroutine creates a new set of agents and for each agent sets their attributes according
@@ -387,11 +395,12 @@ end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;   
 ;
-; STORE COMPLETE INFORMATION ABOUT AN AGENT POPULATION INTO A FILE
+; STORE A STARTING POPULATION IN A FILE
 ;
-; This is a turtle-only function that allows it to record any VARIABLES-TO-RECORD (state-variables and other information
-; it has access to) on external file FILENAME. FILENAME contains rows representing eacn turtle and columns representing
-; the variables associated with those turtles. This subroutine only saves anima1s who are currently alive.
+; Writes one row for each living anima1, then one row for each helper, to the file named by path-to-experiment
+; and population, with one column for each name in the header list below. The file holds what a new simulation
+; needs to start from, not a full record: an animal's history lists and other records are not saved, and import
+; starts them afresh. Mothers and carried animals are saved as identity numbers.
 ;
 ; CALLER: observer
 ; FILNAME: includes the full directory path to appropriate CSV file (if one does not exist, it will be created here).
@@ -600,7 +609,7 @@ to save-population ; create popup window if can't find file location (maybe fold
 
 end
 
-; ------------------------------------------------------------------------------------------------------------------- ;   
+; =================================================================================================================== ;
 ;
 ;                                        dP
 ;                                        88
@@ -611,7 +620,9 @@ end
 ;       .88                                        .88 88
 ;   d8888P                                     d8888P  dP
 ;
-; ------------------------------------------------------------------------------------------------------------------- ;     
+; =================================================================================================================== ;
+
+; ------------------------------------------------------------------------------------------------------------------- ;
 ; IMPORT INFORMATION FROM GENOTYPE FILE AND REPLACE AGENT GENOTYPES WITH INFORMATION
 ;
 ; This subroutine reads genotype information from an extrnal file and makes copies of that information
