@@ -733,79 +733,117 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;   
 
 to import-genotype
+  set code-location "import-genotype"
 
+  let file-to-open get-genotype-file-path
+  if ( file-to-open = "" ) [ set genotype "" stop ]                ; If the genotype file cannot be found, set the genotype textbox to blank
+
+  ask anima1s [ read-genotype-into-chromosomes file-to-open ]
+
+  update-metafile "genotype" genotype (word "GENOTYPE IMPORTED " genotype)
+
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- GET THE GENOTYPE FILE PATH
+;
+; The file named in the genotype textbox: first in the experiment folder, then in the data folder. Reports ""
+; if it is in neither.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to-report get-genotype-file-path
+  set code-location "get-genotype-file-path"
+  let file-path ( word path-to-experiment genotype ".txt" )        ; First try accessing file in designated file path
+  if not file-exists? file-path [ set file-path ( word "../data/" genotype ".txt" ) ] ; then try the data folder
+  report ifelse-value ( file-exists? file-path ) [ file-path ] [ "" ] ; check in both places
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- READ THE GENOTYPE FILE INTO CHROMOSOMES
+;
+; Turtle procedure. Reads FILE-TO-OPEN line by line: each line is an allele, kept as filter-allele reports it,
+; and the first blank line after chromosome.I has an allele switches to filling chromosome.II.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to read-genotype-into-chromosomes [ file-to-open ] ; turtle procedure
+  set code-location "read-genotype-into-chromosomes"
+  set chromosome.I []
+  set chromosome.II []
+
+  file-open file-to-open
+  let first-chromosome? true
+  while [ not file-at-end? ] [
+    let row (csv:from-row file-read-line " ")
+
+    ifelse ( row = [""] )
+    [ set row false ]                                           ; If row is "empty" converted to format for next line
+    [ set row filter-allele row ]                               ; otherwise keep the codons the genotype reader knows
+
+    (ifelse
+      ( row = false                                             ; If the row from the genotype file contains nothing
+        and length chromosome.I > 0 )                           ; And the first chromosome contains at least one allele
+      [ set first-chromosome? false ]                           ; Switch to filling in the second chromosome with alleles
+
+      ( first-chromosome? )                                     ; If currently filling in first chromosome
+      [ if ( row != false )
+        [ set chromosome.I lput row chromosome.I ]]
+      [ if ( row != false )
+        [ set chromosome.II lput row chromosome.II ]])
+
+  ]
+  file-close
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- FILTER ONE ALLELE
+;
+; Turtle reporter. Keeps the codons in ROW that the current genotype reader knows, and the numbers, booleans and
+; first codons of the form "0|" to "5|". Reports FALSE if ROW holds no codon the reader knows, so the allele is
+; not imported. The print shows each codon while the inspected animal (subject) is being read.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to-report filter-allele [ row ] ; turtle reporter
+  set code-location "filter-allele"
   let first-codon-list [ "0|" "1|" "2|" "3|" "4|" "5|" ]
 
-  let file-to-open ( word path-to-experiment genotype ".txt" )      ; First try accessing file in designated
-  if not file-exists? file-to-open [                                ; file path
-    set file-to-open ( word "../data/" genotype ".txt" ) ]          ; then try the data folder
+  let contains-a-codon? false                               ; Initially, the current allele is not known to contain a legitimate codon ( based on current genotype reader )
+  let filtered-allele []                                    ; Make a new allele that is empty
 
-  ifelse file-exists? file-to-open [                                ; check in both places
+  foreach row [ itm ->                                      ; For each codon in the allele...
 
-    ask anima1s [
+    if ( subject = self ) [ print itm ]
 
-      set chromosome.I []
-      set chromosome.II []
+    let codon-exists codon-in-lexicon itm                         ; ...Check if the codon exists in the current genotype reader lexicon
 
-      file-open file-to-open
-      let first-chromosome? true
-      while [ not file-at-end? ] [
-        let row (csv:from-row file-read-line " ")
+    if codon-exists [                                       ; If the current codon IS in the current genotype reader lexicon
+      set contains-a-codon? true ]                          ; Acknowledge that the current allele contains a legitimate codon
 
-        ifelse ( row = [""] )
-        [ set row false ]                                           ; If row is "empty" converted to format
-                                                                    ; for next line
-        [
+    if codon-exists or
+    is-number? itm or
+    is-boolean? itm or
+    member? itm first-codon-list [                          ; If current codon IS part of lexicon, OR it is either a number or boolean
+      set filtered-allele lput itm filtered-allele ]        ; Add the current codon to the new allele
+  ]
 
-          let contains-a-codon? false                               ; Initially, the current allele is not known to contain a legitimate codon ( based on current genotype reader )
-          let filtered-allele []                                    ; Make a new allele that is empty
+  report ifelse-value ( contains-a-codon? )                ; If current allele contains a legitimate codon
+  [ filtered-allele ]                                       ; report the new allele
+  [ false ]                                                 ; Report FALSE to communicate that this allele should not be imported to population
+end
 
-          foreach row [ itm ->                                      ; For each codon in the allele...
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- IS THIS CODON IN THE LEXICON
+;
+; True if ITM is a codon of the current genotype language, sta2us by default.
+; ------------------------------------------------------------------------------------------------------------------- ;
 
-            if ( subject = self ) [ print itm ]
-
-            let codon-exists ( ifelse-value                         ; ...Check if the codon exists in the current genotype reader lexicon
-              ( genotype-language = "sta2us" )
-              [ sta2us-codon-exists itm ]                           ; - sta2us genotype reader check
-              ( genotype-language = "gat3s" )
-              [ gat3s-codon-exists itm ]                            ; - gat3s genotype reader check
-              [ sta2us-codon-exists itm ])                          ; - or sta2us by default
-
-            if codon-exists [                                       ; If the current codon IS in the current genotype reader lexicon
-              set contains-a-codon? true ]                          ; Acknowledge that the current allele contains a legitimate codon
-
-            if codon-exists or
-            is-number? itm or
-            is-boolean? itm or
-            member? itm first-codon-list [                          ; If current codon IS part of lexicon, OR it is either a number or boolean
-              set filtered-allele lput itm filtered-allele ]        ; Add the current codon to the new allele
-          ]
-
-          set row ifelse-value ( contains-a-codon? )                ; If current allele contains a legitimate codon
-          [ filtered-allele ]                                       ; report the new allele
-          [ false ]                                                 ; Report FALSE to communicate that this allele should not be imported to population
-
-        ]
-
-        (ifelse
-          ( row = false                                             ; If the row from the genotype file contains nothing
-            and length chromosome.I > 0 )                           ; And the first chromosome contains at least one allele
-          [ set first-chromosome? false ]                           ; Switch to filling in the second chromosome with alleles
-
-          ( first-chromosome? )                                     ; If currently filling in first chromosome
-          [ if ( row != false )
-            [ set chromosome.I lput row chromosome.I ]]
-          [ if ( row != false )
-            [ set chromosome.II lput row chromosome.II ]])
-
-      ]
-      file-close
-    ]
-
-    update-metafile "genotype" genotype (word "GENOTYPE IMPORTED " genotype)
-
-  ] [ set genotype "" ]
-
+to-report codon-in-lexicon [ itm ]
+  set code-location "codon-in-lexicon"
+  report ( ifelse-value
+    ( genotype-language = "sta2us" )
+    [ sta2us-codon-exists itm ]                           ; - sta2us genotype reader check
+    ( genotype-language = "gat3s" )
+    [ gat3s-codon-exists itm ]                            ; - gat3s genotype reader check
+    [ sta2us-codon-exists itm ])                          ; - or sta2us by default
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;   
