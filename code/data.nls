@@ -328,7 +328,8 @@ to import-population
     ask anima1s [
       if ( my.mother = 0 or my.mother = "nobody" ) [ set my.mother nobody ]
       ifelse ( member? my.mother table:keys table-of-ids ) [
-        set my.mother one-of anima1s with [ table:get table-of-ids [my.mother] of myself = my.identity  ] ]
+        set my.mother one-of anima1s with [ table:get table-of-ids [my.mother] of myself = my.identity  ]
+        if ( my.mother != nobody ) [ set mother.identity [my.identity] of my.mother ] ] ; keep mother.identity matching the mother, as at birth
       [ set my.mother nobody ]
     ]
     
