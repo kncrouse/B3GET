@@ -278,6 +278,13 @@ to run-verification-suite [ run-name seed-list ticks-per-file verify-every ]
     set all-rows lput ( verification-error-row first seed-list "save-and-reload" error-message ) all-rows
   ]
 
+  ; The shipped input files, read directly without a run (C18). It runs once and draws no random numbers.
+  carefully [
+    set all-rows ( sentence all-rows run-input-file-checks first seed-list )
+  ] [
+    set all-rows lput ( verification-error-row first seed-list "input-files" error-message ) all-rows
+  ]
+
   ; Put the interface back the way it was.
   set population item 0 saved-settings
   set genotype item 1 saved-settings
@@ -557,6 +564,126 @@ to-report saved-columns-that-differ [ file-a file-b ]
         if ( value != partner-value ) [ set differing lput column differing ] ] ) ]
   ]
   report sort remove-duplicates differing
+end
+
+to-report shipped-population-files
+  ; The population files the suite reads directly (C18): each test file's, then the default population.
+  ; ProtoPan is left out: it is still in progress and is not a shipped population (Kristy, 2026-11-08).
+  report lput "population" map [ f -> item 1 f ] verification-test-files
+end
+
+to-report shipped-genotype-files
+  ; The genotype files the suite reads directly (C18, Q61): each test file's, then the default genotype.
+  ; protopan is left out with ProtoPan.
+  report lput "genotype" map [ f -> item 2 f ] verification-test-files
+end
+
+to-report run-input-file-checks [ seed-value ]
+  ; Reads each shipped population and genotype file straight from ../data/, without a run, and checks
+  ; what import would hide (C18). Since N66, for example, import drops a carried identity that names no
+  ; row, so only a check that reads the file can see one; and import keeps a misspelled action, which
+  ; every run then ignores. A file without a column a rule needs passes that rule. Each row expects an
+  ; empty list and, when it fails, lists what is at fault. One last row is about the code: every column
+  ; a save writes is one import reads. It reads files only and draws no random numbers.
+  ;
+  ; Reports the rows, tagged input-file. Each file is named with its ending, because a population file
+  ; and a genotype file can share a name.
+  set code-location "run-input-file-checks"
+  let rows []
+  let traits [ "survival.chance" "body.size" "body.shade" "bite.capacity" "mutation.chance" "sex.ratio"
+    "litter.size" "conception.chance" "visual.angle" "visual.range" "day.perception" "night.perception"
+    "yellow.chance" "red.chance" "blue.chance" "hidden.chance" "birthing.chance" "weaning.chance"
+    "infancy.chance" "juvenility.chance" "adulthood.chance" ]   ; the 21 traits assert-traits-out-of-range reads
+
+  foreach shipped-population-files [ file-name ->
+    reset-setup-verification-log
+    set verification-system file-name
+    let table csv:from-file ( word "../data/" file-name ".csv" )
+    let header first table
+    let animal-rows filter [ r -> file-cell header r "breed" = "anima1s" ] but-first table
+    let ids map [ r -> file-cell header r "my.identity" ] animal-rows
+    let carrier-of table:make                                  ; carried identity -> identity of the animal carrying it
+    let all-carried []
+    foreach animal-rows [ r ->
+      foreach file-carried-ids file-cell header r "carried.items" [ c ->
+        table:put carrier-of c file-cell header r "my.identity"
+        set all-carried lput c all-carried ] ]
+
+    let not-carried-by-mother []
+    foreach animal-rows [ r ->
+      let this-id file-cell header r "my.identity"
+      let stage file-cell header r "life.history"
+      let carried? table:has-key? carrier-of this-id
+      if ( stage = "gestatee" or ( stage = "infant" and carried? ) ) [
+        if ( not carried? or file-cell header r "my.mother" != table:get carrier-of this-id ) [
+          set not-carried-by-mother lput this-id not-carried-by-mother ] ] ]
+
+    add-to-setup-log "import-population" "file-identities-are-unique" []
+      remove-duplicates filter [ i -> i != 9999999 and length filter [ j -> j = i ] ids > 1 ] ids
+    add-to-setup-log "import-population" "file-mothers-name-a-row" []
+      map [ r -> file-cell header r "my.identity" ] filter [ r ->
+        not member? ( file-cell header r "my.mother" ) ( list "nobody" 0 "" ) and
+        not member? ( file-cell header r "my.mother" ) ids ] animal-rows
+    add-to-setup-log "import-population" "file-carried-animals-name-a-row" []
+      remove-duplicates filter [ c -> not member? c ids ] all-carried
+    add-to-setup-log "import-population" "file-gestatees-and-carried-infants-are-carried-by-their-mother" []
+      not-carried-by-mother
+    add-to-setup-log "import-population" "file-traits-within-zero-and-one" []
+      map [ r -> file-cell header r "my.identity" ] filter [ r ->
+        not empty? filter [ t -> is-number? file-cell header r t and ( file-cell header r t < 0 or file-cell header r t > 1 ) ] traits ]
+        animal-rows
+    add-to-setup-log "import-population" "file-animals-are-alive" []
+      map [ r -> file-cell header r "my.identity" ] filter [ r ->
+        member? ( file-cell header r "is.alive" ) ( list false "false" "FALSE" ) ] animal-rows
+    set rows ( sentence rows ( verification-tag-rows seed-value ( word file-name ".csv" ) "input-file" setup-verification-log ) )
+  ]
+
+  foreach shipped-genotype-files [ file-name ->
+    reset-setup-verification-log
+    set verification-system file-name
+    let chromosomes read-genotype-file ( word "../data/" file-name ".txt" )  ; the reader import uses
+    let alleles sentence item 0 chromosomes item 1 chromosomes
+    add-to-setup-log "import-genotype" "genotype-file-has-two-chromosomes" []
+      ( sentence ( ifelse-value ( empty? item 0 chromosomes ) [ [ "chromosome.I" ] ] [ [] ] )
+                 ( ifelse-value ( empty? item 1 chromosomes ) [ [ "chromosome.II" ] ] [ [] ] ) )
+    add-to-setup-log "import-genotype" "genotype-alleles-have-five-parts" []
+      filter [ g -> not allele-has-five-parts? g ] alleles
+    add-to-setup-log "import-genotype" "genotype-alleles-name-an-action-the-model-runs" []
+      remove-duplicates filter [ a -> a != "do-nothing" and not member? a verification-dispatched-actions ]
+        map [ g -> sta2us-get-action item 3 g ] filter [ g -> allele-has-five-parts? g ] alleles
+    set rows ( sentence rows ( verification-tag-rows seed-value ( word file-name ".txt" ) "input-file" setup-verification-log ) )
+  ]
+
+  reset-setup-verification-log
+  set verification-system ""
+  add-to-setup-log "save-population" "every-saved-column-is-one-import-reads" []
+    filter [ c -> c != "shape" and not member? c verification-recognized-headers ] population-file-columns
+  set rows ( sentence rows ( verification-tag-rows seed-value "input-files" "input-file" setup-verification-log ) )
+  report rows
+end
+
+to-report file-cell [ header row column-name ]
+  ; The value in ROW under COLUMN-NAME, or "" when the file has no such column.
+  report ifelse-value ( member? column-name header and position column-name header < length row )
+    [ item ( position column-name header ) row ] [ "" ]
+end
+
+to-report file-carried-ids [ value ]
+  ; The identities in one carried.items cell. Import reads a text list with run-result; this reads it
+  ; with read-from-string, which runs nothing. Text it cannot read comes back as itself, so the
+  ; names-a-row check reports it.
+  if ( is-list? value ) [ report value ]
+  if ( value = "" or value = "[]" ) [ report [] ]
+  let ids ( list value )
+  if ( is-string? value and first value = "[" ) [ carefully [ set ids read-from-string value ] [ ] ]
+  report ifelse-value ( is-list? ids ) [ ids ] [ ( list ids ) ]
+end
+
+to-report allele-has-five-parts? [ g ]
+  ; The allele shape the sta2us reader uses; any other allele is skipped without a message
+  ; (sta2us.nls, sta2us-get-decisions).
+  report is-list? g and length g = 5 and is-string? item 1 g and is-string? item 2 g and
+    is-string? item 3 g and is-number? item 4 g
 end
 
 to setup-test-file [ test-file seed-value ]
