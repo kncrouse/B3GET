@@ -254,6 +254,18 @@ to run-verification-suite [ run-name seed-list ticks-per-file verify-every ]
       print ( word "  " file-name " (seed " this-seed "): " file-status ", " checks-failed " failed of "
         checks-measured " measured, " precision seconds-used 1 " s"
         ifelse-value ( error-text = "" ) [ "" ] [ word " -- " error-text ] )
+
+      ; Save this file's simulation, load it again and run on (C17). Its rows go into the log, but the
+      ; file's line above and its row in the summary table are worked out before it, so they still
+      ; describe the file's own run.
+      let reload-result run-reload-test file-name this-seed
+      let reload-rows item 0 reload-result
+      set all-rows ( sentence all-rows reload-rows )
+      set total-seconds total-seconds + item 1 reload-result
+      print ( word "  " file-name " reloaded (seed " this-seed "): "
+        length filter [ r -> item 9 r = "FAIL" ] reload-rows " failed of "
+        length filter [ r -> not member? ( item 9 r ) [ "SKIP" "NOT-EXERCISED" ] ] reload-rows " measured, "
+        precision item 1 reload-result 1 " s" )
     ]
   ]
 
@@ -439,6 +451,78 @@ to run-save-and-reload-test [ seed-value ]
   foreach ( list first-file second-file genotype-file ) [ f -> if ( file-exists? f ) [ file-delete f ] ]
 end
 
+to-report run-reload-test [ file-name seed-value ]
+  ; Saves one test file's running simulation, loads it again the way a person carries a run on from a
+  ; saved population, and runs on (C17). D9 and N66 only showed after a mid-run save, which nothing
+  ; else in the suite makes.
+  ;
+  ; HOW. It is called straight after the file's own run, so the simulation is that file's at its last
+  ; timestep. In order:
+  ;   1. The running simulation is saved as verification-reload-test-1, and one timestep is run with
+  ;      every runtime check on (phase after-save). A save must leave the simulation it saves as it was.
+  ;   2. The population box is set to that file and the genotype box is blanked, and setup runs. The
+  ;      genotype box is blank because a genotype file would replace the chromosomes the save wrote.
+  ;      The general setup checks and the population checks run. The checks for the original file,
+  ;      such as how many animals it holds, do not: a reloaded file is a different population.
+  ;   3. The reloaded population is saved again, straight after setup, and the two files are compared
+  ;      column by column, leaving out shape, size, color and label, which import redraws and every
+  ;      timestep redraws again (phase reload-setup).
+  ;   4. Five timesteps are run, each with every runtime check on (phase reload-runtime).
+  ; After the first save and at the end, a model-hides-no-errors row counts the errors the model
+  ; caught and printed since the last setup (C16). Both files are deleted at the start, because an
+  ; existing file opens a yes-or-no popup that a headless run cannot answer, and again at the end. An
+  ; error stops the test and is logged as reload-runs-without-error.
+  ;
+  ; Reports ( list rows seconds ). setup resets the timer, so the seconds are added up in two parts.
+  set code-location "run-reload-test"
+  reset-timer
+  let rows []
+  let seconds-before-reload 0
+  let first-file ( word path-to-experiment "verification-reload-test-1.csv" )
+  let second-file ( word path-to-experiment "verification-reload-test-2.csv" )
+  foreach ( list first-file second-file ) [ f -> if ( file-exists? f ) [ file-delete f ] ]
+
+  carefully [
+    ; 1. Save, then keep going.
+    set population "verification-reload-test-1"
+    save-population
+    run-verification-over-one-tick
+    set rows ( sentence rows ( verification-tag-rows seed-value file-name "after-save" runtime-verification-log ) )
+    set rows lput ( sentence ( list seed-value file-name "after-save" )
+      ( formatted-row "go" "model-hides-no-errors" 0 hidden-error-count ) ) rows
+
+    ; 2. Load it again, as a person would.
+    set genotype ""
+    set seconds-before-reload timer
+    setup
+    set verification-system file-name                         ; setup's clear-all wipes it, so set it afterwards
+    reset-setup-verification-log
+    with-local-randomness [
+      run-setup-verification-main
+      run-setup-verification-population ]
+
+    ; 3. Save again and compare the two files.
+    set population "verification-reload-test-2"
+    save-population
+    add-to-setup-log "save-population" "reload-then-save-writes-the-same-columns" []
+      filter [ c -> not member? c [ "shape" "size" "color" "label" ] ] saved-columns-that-differ first-file second-file
+    set rows ( sentence rows ( verification-tag-rows seed-value file-name "reload-setup" setup-verification-log ) )
+
+    ; 4. Run on.
+    repeat 5 [
+      run-verification-over-one-tick
+      set rows ( sentence rows ( verification-tag-rows seed-value file-name "reload-runtime" runtime-verification-log ) ) ]
+    set rows lput ( sentence ( list seed-value file-name "reload-runtime" )
+      ( formatted-row "go" "model-hides-no-errors" 0 hidden-error-count ) ) rows
+  ] [
+    set rows lput ( list seed-value file-name "error" date-and-time "" "" ""
+      "run-reload-test" "reload-runs-without-error" "FAIL" true error-message file-name ) rows
+  ]
+
+  foreach ( list first-file second-file ) [ f -> if ( file-exists? f ) [ file-delete f ] ]
+  report ( list rows ( seconds-before-reload + timer ) )
+end
+
 to-report saved-columns-that-differ [ file-a file-b ]
   ; The columns whose value differs in at least one row between two saved population files, in
   ; alphabetical order. Animal rows are matched by my.identity and helper rows by their order.
@@ -568,7 +652,8 @@ to run-runtime-verification
   ]
 
   ; data.nls's runtime path, save-population and save-genotype, is tested once per suite by
-  ; run-save-and-reload-test, not here. results.nls has no runtime checks yet; it gets its own
+  ; run-save-and-reload-test, not here. Every test file is also saved, loaded again and run on,
+  ; by run-reload-test (C17). results.nls has no runtime checks yet; it gets its own
   ; group here when it does.
 
 end
@@ -867,7 +952,12 @@ to print-suite-summary [ run-name seed-list ticks-per-file verify-every file-rep
       let earliest item 0 fails-for-check
       output-print ( word "  FAIL  " item 0 k " : " item 1 k )
       output-print ( word "        " length fails-for-check " of " measured-for-check " results; test files " failed-in )
-      output-print ( word "        reproduce: regression-reproduce \"" item 1 earliest "\" " item 0 earliest " " item 6 earliest )
+      ifelse ( member? item 2 earliest [ "setup" "runtime" ] ) [
+        output-print ( word "        reproduce: regression-reproduce \"" item 1 earliest "\" " item 0 earliest " " item 6 earliest )
+      ] [
+        output-print ( word "        found first in the " item 2 earliest " phase (" item 1 earliest ", seed " item 0 earliest
+          ", tick " item 6 earliest "); regression-reproduce does not rebuild that phase" )
+      ]
       output-print ( word "        BYTE: " verification-byte-verdict baseline item 0 k item 1 k )
     ]
     output-print ""
@@ -1132,7 +1222,15 @@ to run-setup-verification-data
   set code-location "run-setup-verification-data"
 
   ; The import path these check: data.nls import-population and import-genotype, and the subroutines each calls.
-  ; Read this list before refactoring either one -- it is the safety net.
+  ; Read these lists before refactoring either one -- they are the safety net. The two groups are separate so the
+  ; reload test (run-reload-test, C17) can run the population checks alone.
+  run-setup-verification-population
+  run-setup-verification-genotype
+
+end
+
+to run-setup-verification-population
+  set code-location "run-setup-verification-population"
 
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "import-population"  "population-file-exists"                      true          (assert-population-file-exists)
@@ -1152,6 +1250,13 @@ to run-setup-verification-data
   add-to-setup-log    "import-population"  "group-and-heading-columns-are-numbers"       nobody        (assert-animals-with-a-non-numeric-natal-group)
   add-to-setup-log    "import-population"  "heading-magnitudes-are-numbers"              nobody        (assert-animals-with-magnitudes-that-are-not-numbers)
   add-to-setup-log    "import-population"  "no-animal-arrives-with-a-death-record"       nobody        (assert-living-animals-carrying-death-records)
+
+end
+
+to run-setup-verification-genotype
+  set code-location "run-setup-verification-genotype"
+
+  ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "import-genotype"    "genotype-file-exists"                        true          (assert-genotype-file-exists)
   add-to-setup-log    "import-genotype"    "every-file-line-became-an-allele"            true          (assert-alleles-match-file-lines)
   add-to-setup-log    "import-genotype"    "every-animal-has-the-same-genotype"          nobody          (assert-genotype-is-uniform)
@@ -2327,8 +2432,13 @@ to-report assert-parameters-left-at-an-unusable-value
   ;
   ; It checks the READ, not the USE: that every process reading one of these gets a usable value.
   ; Whether the process then does the right thing with it is a different edge, with its own checks.
+  ;
+  ; A blank genotype box is usable: it leaves every animal the chromosomes its population file gave
+  ; it, which is how a saved population is loaded again (C17). The reload test then compares the
+  ; saved chromosome columns, so chromosomes lost on the way show there.
   report map [ entry -> item 0 entry ]
-  ( filter [ entry -> item 1 entry = 0 or item 1 entry = "" or item 1 entry = [] ]
+  ( filter [ entry -> ( item 1 entry = 0 or item 1 entry = "" or item 1 entry = [] )
+    and not ( item 0 entry = "genotype" and item 1 entry = "" ) ]
     verification-established-parameters )
 end
 
@@ -2618,8 +2728,11 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-animals-with-an-impossible-age
-  ; animals-update adds one to age.in.ticks per tick, so no animal can be older than the simulation.
-  report min-one-of anima1z with [ not is-number? age.in.ticks or age.in.ticks < 0 or age.in.ticks > ticks + 1 ] [ who ]
+  ; animals-update adds one to age.in.ticks per tick, so no animal born in this simulation can be older
+  ; than the simulation. An imported animal keeps the age its file gives, and a reloaded save gives the
+  ; ages from the run that saved it, so for those only the number and its sign are checked (N69).
+  report min-one-of anima1z with [ not is-number? age.in.ticks or age.in.ticks < 0 or
+    ( born.in.simulation and age.in.ticks > ticks + 1 ) ] [ who ]
 end
 
 
