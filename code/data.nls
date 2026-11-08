@@ -631,7 +631,11 @@ to import-genotype
   let file-to-open get-genotype-file-path
   if ( file-to-open = "" ) [ set genotype "" stop ]                ; If the genotype file cannot be found, set the genotype textbox to blank
 
-  ask anima1s [ read-genotype-into-chromosomes file-to-open ]
+  if ( any? anima1s ) [                                            ; Read the file once; every anima1 gets the same chromosomes
+    let chromosomes read-genotype-file file-to-open
+    ask anima1s [
+      set chromosome.I item 0 chromosomes
+      set chromosome.II item 1 chromosomes ] ]
 
   update-metafile "genotype" genotype (word "GENOTYPE IMPORTED " genotype)
 
@@ -652,16 +656,17 @@ to-report get-genotype-file-path
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
-; --- READ THE GENOTYPE FILE INTO CHROMOSOMES
+; --- READ THE GENOTYPE FILE
 ;
-; Turtle procedure. Reads FILE-TO-OPEN line by line: each line is an allele, kept as filter-allele reports it,
-; and the first blank line after chromosome.I has an allele switches to filling chromosome.II.
+; Reads FILE-TO-OPEN line by line and reports ( list chromosome-I chromosome-II ): each line is an allele, kept
+; as filter-allele reports it, and the first blank line after chromosome I has an allele switches to filling
+; chromosome II. Called once per import, not once per animal (N31).
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
-to read-genotype-into-chromosomes [ file-to-open ] ; turtle procedure
-  set code-location "read-genotype-into-chromosomes"
-  set chromosome.I []
-  set chromosome.II []
+to-report read-genotype-file [ file-to-open ]
+  set code-location "read-genotype-file"
+  let chromosome-I []
+  let chromosome-II []
 
   file-open file-to-open
   let first-chromosome? true
@@ -674,28 +679,30 @@ to read-genotype-into-chromosomes [ file-to-open ] ; turtle procedure
 
     (ifelse
       ( row = false                                             ; If the row from the genotype file contains nothing
-        and length chromosome.I > 0 )                           ; And the first chromosome contains at least one allele
+        and length chromosome-I > 0 )                           ; And the first chromosome contains at least one allele
       [ set first-chromosome? false ]                           ; Switch to filling in the second chromosome with alleles
 
       ( first-chromosome? )                                     ; If currently filling in first chromosome
       [ if ( row != false )
-        [ set chromosome.I lput row chromosome.I ]]
+        [ set chromosome-I lput row chromosome-I ]]
       [ if ( row != false )
-        [ set chromosome.II lput row chromosome.II ]])
+        [ set chromosome-II lput row chromosome-II ]])
 
   ]
   file-close
+  report ( list chromosome-I chromosome-II )
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
 ; --- FILTER ONE ALLELE
 ;
-; Turtle reporter. Keeps the codons in ROW that the current genotype reader knows, and the numbers, booleans and
+; Keeps the codons in ROW that the current genotype reader knows, and the numbers, booleans and
 ; first codons of the form "0|" to "5|". Reports FALSE if ROW holds no codon the reader knows, so the allele is
-; not imported. The print shows each codon while the inspected animal (subject) is being read.
+; not imported. While an anima1 is being inspected (subject), the print shows each codon once, as it did when
+; the file was read once per animal.
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
-to-report filter-allele [ row ] ; turtle reporter
+to-report filter-allele [ row ]
   set code-location "filter-allele"
   let first-codon-list [ "0|" "1|" "2|" "3|" "4|" "5|" ]
 
@@ -704,7 +711,7 @@ to-report filter-allele [ row ] ; turtle reporter
 
   foreach row [ itm ->                                      ; For each codon in the allele...
 
-    if ( subject = self ) [ print itm ]
+    if ( is-anima1? subject ) [ print itm ]
 
     let codon-exists codon-in-lexicon itm                         ; ...Check if the codon exists in the current genotype reader lexicon
 
