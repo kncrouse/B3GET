@@ -346,7 +346,8 @@ to run-save-and-reload-test [ seed-value ]
   ; and the saved file imported. That population is saved again and the two files are compared
   ; column by column, matching animals by my.identity. Last, one animal's genotype is saved and
   ; imported back. The test files are deleted at the start, because an existing population file
-  ; opens a yes-or-no popup that a headless run cannot answer, and again at the end.
+  ; opens a yes-or-no popup that a headless run cannot answer, and again at the end. Before the
+  ; save, the animals one carrier holds are made dead, as when a carried animal dies (N66).
   set code-location "run-save-and-reload-test"
 
   setup-test-file ( first filter [ f -> item 0 f = "supply-and-demand" ] verification-test-files ) seed-value
@@ -361,6 +362,13 @@ to run-save-and-reload-test [ seed-value ]
   let second-file ( word path-to-experiment "verification-save-test-2.csv" )
   let genotype-file ( word path-to-experiment "verification-genotype-test.txt" )
   foreach ( list first-file second-file genotype-file ) [ f -> if ( file-exists? f ) [ file-delete f ] ]
+
+  ; A dead animal stays carried until it is removed from the environment, so a save can meet one
+  ; (N66). Every animal the first carrier holds is made dead, so its saved row must list none of them.
+  let carriers sort anima1s with [ is.alive and not empty? carried.items ]
+  let carried-and-dead ifelse-value ( empty? carriers ) [ [] ] [ [ carried.items ] of first carriers ]
+  foreach carried-and-dead [ c -> ask c [ set is.alive false ] ]
+  add-to-setup-log "save-population" "save-test-has-a-dead-carried-animal" true ( not empty? carried-and-dead )
 
   ; What should come back. Only living animals are saved, so a mother or a carried animal that is
   ; not alive has no row, and its link cannot come back.
@@ -405,6 +413,8 @@ to run-save-and-reload-test [ seed-value ]
   add-to-setup-log "import-population" "reload-keeps-every-carried-animal" 0 carried-mismatches
   add-to-setup-log "import-population" "reload-keeps-every-helper" helpers-before
     map [ h -> [ ( list helper-name helper-value ) ] of h ] sort helpers
+  add-to-setup-log "import-population" "reload-leaves-no-number-in-carried-items" 0
+    count anima1s with [ not empty? filter [ x -> not is-anima1? x ] carried.items ]
 
   ; Save the reloaded population and compare the two files column by column.
   set population "verification-save-test-2"

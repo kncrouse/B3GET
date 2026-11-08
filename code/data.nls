@@ -282,7 +282,7 @@ to update-carried-items [ table-of-ids ]
         if ( table:has-key? table-of-ids itm ) [ set object one-of anima1s with [ my.identity  = ( table:get table-of-ids itm ) ]]
         if ( object != nobody ) [ set new-carried-items lput object new-carried-items ]]
     ]]
-    if ( new-carried-items != [] ) [ set carried.items new-carried-items ]
+    set carried.items new-carried-items                         ; Keep only the animals found (N66)
   ]
 end
 
@@ -578,7 +578,7 @@ to-report population-column-value [ text ] ; turtle reporter
     ( text = "energy.supply" ) [ energy.supply ]
     ( text = "identity.I" ) [ identity.I ]
     ( text = "identity.II" ) [ identity.II ]
-    ( text = "carried.items" ) [ map [ i -> ifelse-value ( is-anima1? i ) [ [my.identity] of i ] [ nobody ] ] carried.items ]
+    ( text = "carried.items" ) [ map [ i -> [my.identity] of i ] filter [ i -> is-anima1? i and [is.alive] of i ] carried.items ] ; living animals only (N66)
     ( text = "bite.capacity" ) [ bite.capacity ]
     ( text = "mutation.chance" ) [ mutation.chance ]
     ( text = "sex.ratio" ) [ sex.ratio ]
