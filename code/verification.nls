@@ -331,6 +331,11 @@ to-report run-test-file [ file-name seed-value ticks-per-file verify-every exerc
     foreach ( system-documented-subroutines file-name ) [ this-subroutine ->
       set rows lput ( verification-exercised-row seed-value file-name this-subroutine
         ( member? this-subroutine exercised ) exercised-is-a-gate ) rows ]
+
+    ; Every error a carefully block in the model caught and printed since this file's setup (C16).
+    ; Such an error lets the run go on, so nothing else here would fail for it.
+    set rows lput ( sentence ( list seed-value file-name "runtime" )
+      ( formatted-row "go" "model-hides-no-errors" 0 hidden-error-count ) ) rows
   ] [
     set rows lput ( verification-error-row seed-value file-name error-message ) rows
   ]
@@ -882,7 +887,7 @@ to print-suite-summary [ run-name seed-list ticks-per-file verify-every file-rep
 
   output-print ( word "  full log: " log-file )
   output-print "  history:  ../results/verification-history.csv"
-  output-print "  Also check the Command Center for model errors printed by the model's own carefully blocks."
+  output-print "  Errors the model caught and printed are counted in the model-hides-no-errors rows; their text is in the Command Center."
 
   print ( word "---------- " run-name " finished: " ifelse-value ( empty? failed-rows ) [ "PASS" ] [ "FAIL" ]
     " (" length failed-rows " failed, " error-count " errors) -- summary in the output area ----------" )

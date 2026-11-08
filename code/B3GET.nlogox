@@ -412,6 +412,7 @@ globals [
   runtime-verification-log         ; New GenoScope-style verification suite: results of runtime checks
   code-location                    ; New GenoScope-style verification suite: name of the currently-running verification procedure, for debugging
   verification-system              ; New GenoScope-style verification suite: name of the input-file pair ("system") currently under test, or ""
+  hidden-error-count               ; Errors caught by a carefully block and printed since setup (C16)
   output-index                     ; Current index of output display
   output-header                    ; List of lists to be displayed in the header
   output-body                      ; List of lists to be displayed as columns in output window
@@ -781,6 +782,24 @@ end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
 ;
+; PRINT AND COUNT AN ERROR CAUGHT BY A CAREFULLY BLOCK
+;
+; Each part of the timestep that runs inside carefully calls this when it catches an error. The simulation goes
+; on, so the error is printed and counted, and the regression suite checks the count (C16).
+;
+; ENTRY:  message | The line to print in the Command Center.
+;
+; EXIT:   The message is printed and hidden-error-count is one higher. clear-all in setup sets it back to 0.
+;
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to print-hidden-error [ message ]
+  print message                                              ; The line the model has always printed
+  set hidden-error-count hidden-error-count + 1              ; and one more on the counter (C16)
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+;
 ; DISPLAY THE CURRENT SIMULATION STATUS FOR USER
 ;
 ; This subroutine periodically displays the current status of the simulation. Typically it is called at
@@ -906,7 +925,7 @@ to global-update
     set actions-completed-this-timestep []                     ; Reset the variables for decisions and
     set decisions-made-this-timestep []                        ; actions from the previous timestep.
 
-  ] [ print ( word "GLOBAL UPDATE ERROR: " error-message ) ]   ; If error occurs, print out error message.
+  ] [ print-hidden-error ( word "GLOBAL UPDATE ERROR: " error-message ) ]   ; If error occurs, print out error message.
 
 end
 
@@ -1009,7 +1028,7 @@ to plants-update
 
       ask patches [ update-patch-color ] ]                     ; Both day and night, update the visuals of plants.
 
-  ] [ print ( word "PLANTS UPDATE ERROR: " error-message ) ]   ; If error occurs, print out error message.
+  ] [ print-hidden-error ( word "PLANTS UPDATE ERROR: " error-message ) ]   ; If error occurs, print out error message.
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
@@ -1216,7 +1235,7 @@ to animals-update
       set cause.of.death ""
     ]
 
-  ] [ print ( word "INDVIDUALS UPDATE ERROR: " error-message ) ]    ; If error occurs, print out error message.
+  ] [ print-hidden-error ( word "INDVIDUALS UPDATE ERROR: " error-message ) ]    ; If error occurs, print out error message.
 
 end
 
@@ -1527,8 +1546,8 @@ to consider-environment
     set my.environment lput self my.environment                  ; Individual is also in current environment.
     set my.environment remove-duplicates my.environment          ; Duplicate objects are not considered.
 
-  ] [ print ( word "CONSIDER ENVIRONMENT ERROR - " my.identity " : " error-message ) ] ; If error occurs
-                                                                                       ; print out error message.
+  ] [ print-hidden-error ( word "CONSIDER ENVIRONMENT ERROR - " my.identity " : " error-message ) ] ; If error occurs
+                                                                                                  ; print out error message.
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
@@ -1581,8 +1600,8 @@ to make-decisions
 
       set decisions-made-this-timestep lput d decisions-made-this-timestep ]        ; pool of decisions.
 
-  ] [ print ( word "MAKE DECISIONS ERROR - " my.identity " : " error-message ) ]    ; If error occurs, print
-                                                                                    ; out error message.
+  ] [ print-hidden-error ( word "MAKE DECISIONS ERROR - " my.identity " : " error-message ) ]    ; If error occurs, print
+                                                                                               ; out error message.
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
@@ -1689,8 +1708,8 @@ to do-actions
       ]
     ]
 
-  ] [ print ( word "DO ACTIONS ERROR - " my.identity " : " error-message ) ] ; If error occurs,
-                                                                             ; print out error message.
+  ] [ print-hidden-error ( word "DO ACTIONS ERROR - " my.identity " : " error-message ) ] ; If error occurs,
+                                                                                        ; print out error message.
 
 end
 

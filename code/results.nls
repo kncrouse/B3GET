@@ -312,7 +312,7 @@ to output-results
           
           record-actions ]]]
     
-  ] [ print ( word "OUTPUT RESULTS ERROR: " error-message ) ]   ; If an error occur, display error message.
+  ] [ print-hidden-error ( word "OUTPUT RESULTS ERROR: " error-message ) ]   ; If an error occur, display error message.
   
 end
 
