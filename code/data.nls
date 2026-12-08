@@ -118,7 +118,8 @@ to set-population-column [ header value ]
   set code-location "set-population-column"
   (ifelse
 
-    ( header = "breed" ) [ set breed run-result value ]
+    ( header = "breed" ) [ set breed run-result value
+      if ( breed = anima1s ) [ apply-older-file-defaults ] ] ; before the rest of the row, which overwrites them
     ( header = "color" ) [ set color value ]
     ( header = "heading" ) [ set heading value ]
     ( header = "xcor" ) [ set xcor value ]
@@ -306,8 +307,9 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;
 ; --- INITIALIZE IMPORTED ANIMA1S
 ;
-; Starts every imported animal afresh: empty history lists, defaults for columns older files left out, not
-; born in this simulation, and a shape and appearance worked out from its attributes.
+; Starts every imported animal afresh: empty history lists, not born in this simulation, and a shape and
+; appearance worked out from its attributes. Defaults for columns older files leave out are set earlier, by
+; apply-older-file-defaults, when each animal is created.
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
 to initialize-imported-anima1s
@@ -330,8 +332,6 @@ to initialize-imported-anima1s
     set label-color white
     set solitary? ifelse-value ( count anima1s with [ group.identity = [group.identity] of myself ] > 1 ) [ false ] [ true ]
 
-    apply-older-file-defaults
-
     ; This individual came out of a file, so it was not born during this simulation. Set
     ; unconditionally rather than only when unset: a population saved mid-run may well carry
     ; born.in.simulation = true from the run that produced it, and that must not carry over.
@@ -347,25 +347,22 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;
 ; --- APPLY DEFAULTS FOR COLUMNS OLDER FILES LEAVE OUT
 ;
-; Turtle procedure. A column missing from the file leaves its variable at 0, so 0 is replaced by the default.
+; Turtle procedure. Run by set-population-column as soon as a turtle's breed column makes it an anima1, before
+; the rest of its row is read, so any of these columns the file has overwrites the default. Only true/false
+; variables get a default. Number traits have none: a number missing from a population file is fixed in the
+; file, and a 0 in the file stays 0 (Q60, Option 1).
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
 to apply-older-file-defaults ; turtle procedure
   set code-location "apply-older-file-defaults"
-  if ( yellow.signal = 0 ) [ set yellow.signal false ]
-  if ( red.signal = 0 ) [ set red.signal false ]
-  if ( blue.signal = 0 ) [ set blue.signal false ]
-  if ( visual.angle = 0 ) [ set visual.angle 0.5 ]
-  if ( visual.range = 0 ) [ set visual.range 0.9 ]
-  if ( day.perception = 0 ) [ set day.perception 0.9 ]
-  if ( night.perception = 0 ) [ set night.perception 0.25 ]
-  if ( bite.capacity = 0 ) [ set bite.capacity 0.2 ]
-  if ( is.alive = 0 ) [ set is.alive true ]
-  if ( is.resting = 0 ) [ set is.resting false ]
-  if ( fully.decayed = 0 ) [ set fully.decayed false ]
-  if ( hidden.chance = 0 ) [ set hidden.chance 0 ]
-  if ( mother.initiated.birth = 0 ) [ set mother.initiated.birth false ]
-  if ( mother.initiated.weaning = 0 ) [ set mother.initiated.weaning false ]
+  set yellow.signal false
+  set red.signal false
+  set blue.signal false
+  set is.alive true
+  set is.resting false
+  set fully.decayed false
+  set mother.initiated.birth false
+  set mother.initiated.weaning false
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;   
