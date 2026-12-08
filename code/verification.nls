@@ -368,7 +368,8 @@ to run-save-and-reload-test [ seed-value ]
   ; HOW. supply-and-demand names mothers, so it is set up and run 20 timesteps. It has no helpers,
   ; so three are made: a number, a word and true. The population is saved, every turtle removed,
   ; and the saved file imported. That population is saved again and the two files are compared
-  ; column by column, matching animals by my.identity. Last, one animal's genotype is saved and
+  ; column by column. Import gives every animal a new identity and keeps the saved one as
+  ; previous.identity, so animals are matched by that. Last, one animal's genotype is saved and
   ; imported back. The test files are deleted at the start, because an existing population file
   ; opens a yes-or-no popup that a headless run cannot answer, and again at the end. Before the
   ; save, the animals one carrier holds are made dead, as when a carried animal dies (N66).
@@ -415,7 +416,7 @@ to run-save-and-reload-test [ seed-value ]
   ask turtles [ die ]
   import-population
   let by-id table:make
-  foreach sort anima1s [ a -> table:put by-id [my.identity] of a a ]
+  foreach sort anima1s [ a -> table:put by-id [previous.identity] of a a ]   ; the saved identity
   add-to-setup-log "import-population" "reload-gives-one-animal-per-saved-row" length saved-anima1s count anima1s
   add-to-setup-log "import-population" "reload-keeps-every-identity" 0
     length filter [ i -> not table:has-key? by-id i ] saved-ids
@@ -425,9 +426,9 @@ to run-save-and-reload-test [ seed-value ]
   ( foreach saved-ids mothers-expected carried-expected [ [ i m c ] ->
     ifelse ( table:has-key? by-id i ) [
       let a table:get by-id i
-      if ( [ ifelse-value ( my.mother != nobody ) [ [my.identity] of my.mother ] [ nobody ] ] of a != m )
+      if ( [ ifelse-value ( my.mother != nobody ) [ [previous.identity] of my.mother ] [ nobody ] ] of a != m )
       [ set mother-mismatches mother-mismatches + 1 ]
-      if ( [ map [ x -> ifelse-value ( is-anima1? x ) [ [my.identity] of x ] [ x ] ] carried.items ] of a != c )
+      if ( [ map [ x -> ifelse-value ( is-anima1? x ) [ [previous.identity] of x ] [ x ] ] carried.items ] of a != c )
       [ set carried-mismatches carried-mismatches + 1 ]
     ] [
       set mother-mismatches mother-mismatches + 1
@@ -532,20 +533,27 @@ end
 
 to-report saved-columns-that-differ [ file-a file-b ]
   ; The columns whose value differs in at least one row between two saved population files, in
-  ; alphabetical order. Animal rows are matched by my.identity and helper rows by their order.
-  ; "missing-row" means a row in the first file has no partner in the second.
+  ; alphabetical order. Helper rows are matched by their order. Animal rows are matched by identity:
+  ; FILE-B is saved after FILE-A was imported, and import gives every animal a new identity and keeps
+  ; the old one as previous.identity, so a row in FILE-B partners the row in FILE-A whose my.identity is
+  ; its previous.identity. my.identity and previous.identity therefore change by design and are not
+  ; compared; the identities FILE-B's my.mother, mother.identity and carried.items name are translated
+  ; back to FILE-A's before comparing. "missing-row" means a row in FILE-A has no partner in FILE-B.
   let rows-a csv:from-file file-a
   let rows-b csv:from-file file-b
   let header first rows-a
   let id-column position "my.identity" header
+  let previous-column position "previous.identity" header
   let breed-column position "breed" header
 
   let animal-rows-b table:make
+  let identity-in-a table:make                                 ; FILE-B identity -> FILE-A identity
   let helper-rows-b []
   foreach but-first rows-b [ r ->
     ifelse ( item breed-column r = "helpers" )
     [ set helper-rows-b lput r helper-rows-b ]
-    [ table:put animal-rows-b item id-column r r ] ]
+    [ table:put animal-rows-b item previous-column r r
+      table:put identity-in-a item id-column r item previous-column r ] ]
 
   let differing []
   if ( header != first rows-b ) [ set differing lput "header" differing ]
@@ -553,7 +561,8 @@ to-report saved-columns-that-differ [ file-a file-b ]
   let helper-index 0
   foreach but-first rows-a [ r ->
     let partner []
-    ifelse ( item breed-column r = "helpers" ) [
+    let helper-row? item breed-column r = "helpers"
+    ifelse ( helper-row? ) [
       if ( helper-index < length helper-rows-b ) [ set partner item helper-index helper-rows-b ]
       set helper-index helper-index + 1
     ] [
@@ -561,9 +570,32 @@ to-report saved-columns-that-differ [ file-a file-b ]
     ]
     ifelse ( length partner != length r ) [ set differing lput "missing-row" differing ] [
       ( foreach header r partner [ [ column value partner-value ] ->
-        if ( value != partner-value ) [ set differing lput column differing ] ] ) ]
+        ifelse ( helper-row? )
+        [ if ( value != partner-value ) [ set differing lput column differing ] ]
+        [ if ( not member? column [ "my.identity" "previous.identity" ] and
+            not saved-cells-match? column value partner-value identity-in-a )
+          [ set differing lput column differing ] ] ] ) ]
   ]
   report sort remove-duplicates differing
+end
+
+to-report saved-cells-match? [ column value partner-value identity-in-a ]
+  ; Whether one animal cell of the first saved file matches its partner in the second, after the
+  ; identities the second file names are translated back with IDENTITY-IN-A. An identity not in the
+  ; table, such as a mother who was not saved, is compared as it is.
+  if ( member? column [ "my.mother" "mother.identity" ] and table:has-key? identity-in-a partner-value )
+  [ report value = table:get identity-in-a partner-value ]
+  if ( column = "carried.items" ) [
+    report saved-identity-list value = map [ i -> ifelse-value ( table:has-key? identity-in-a i )
+      [ table:get identity-in-a i ] [ i ] ] saved-identity-list partner-value ]
+  report value = partner-value
+end
+
+to-report saved-identity-list [ value ]
+  ; The identities in one saved carried.items cell, as a list.
+  if ( is-list? value ) [ report value ]
+  if ( is-string? value and not empty? value and first value = "[" ) [ report read-from-string value ]
+  report ( list value )
 end
 
 to-report shipped-population-files
@@ -2312,7 +2344,7 @@ to run-runtime-verification-main
 
   ; ---------- INITIALIZE-FROM-PARENTS ----------
   add-to-runtime-log  "initialize-from-parents" "calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions" true      (assert-calls-to-initialize-from-parents-less-than-or-equal-to-number-conceive-with-actions)
-  add-to-runtime-log  "initialize-from-parents" "all-individuals-identity-number"                           nobody    (assert-all-individuals-identity-number)
+  add-to-runtime-log  "initialize-from-parents" "all-individuals-have-a-simulation-identity"               nobody    (assert-all-individuals-have-a-simulation-identity)
   add-to-runtime-log  "initialize-from-parents" "all-gestatees-hidden"                                      nobody    (assert-all-gestatees-hidden)
   add-to-runtime-log  "initialize-from-parents" "new-gestatees-not-dead"                                    nobody    (assert-new-gestatees-not-dead)
   add-to-runtime-log  "initialize-from-parents" "all-individuals-either-male-or-female"                     nobody    (assert-all-individuals-either-male-or-female)
@@ -4158,8 +4190,11 @@ to-report assert-all-individuals-either-male-or-female
   report min-one-of anima1z with [ biological.sex != "male" and biological.sex != "female" ] [ who ]
 end
 
-to-report assert-all-individuals-identity-number
-  report min-one-of anima1z with [ not is-number? my.identity or my.identity = 0 ] [ who ]
+to-report assert-all-individuals-have-a-simulation-identity
+  ; generate-anima1-identity gives every animal, born or imported, an identity of the form
+  ; <simulation-id>-a<six digits>.
+  report min-one-of anima1z with [ not is-string? my.identity or
+    not member? ( word simulation-id "-a" ) my.identity ] [ who ]
 end
 
 to-report assert-all-individuals-natal-group-size-two-or-greater
@@ -4172,7 +4207,7 @@ end
 
 to-report assert-animals-sharing-an-identity
   ; my.identity is the key mother links, carried items, help histories and the output files all join
-  ; on. initialize-from-parents draws a new one at random without checking it is free.
+  ; on. generate-anima1-identity draws again until the identity is free (D3).
   report min-one-of anima1z with [ count anima1z with [ my.identity = [ my.identity ] of myself ] > 1 ] [ who ]
 end
 
@@ -4651,7 +4686,7 @@ end
 to-report verification-recognized-headers
   ; Every header import-population acts on (data.nls set-population-column). Generated from it by
   ; docs/build-systems-nls.py -- regenerate after adding a column to the importer.
-  report [ "actions.completed" "adult.bite.capacity" "adult.blue.chance" "adult.body.shade" "adult.body.size" "adult.conception.chance" "adult.day.perception" "adult.energy.supply" "adult.hidden.chance" "adult.litter.size" "adult.living.chance" "adult.mutation.chance" "adult.night.perception" "adult.red.chance" "adult.sex.ratio" "adult.survival.chance" "adult.visual.angle" "adult.visual.range" "adult.yellow.chance" "adulthood.chance" "age" "age.in.ticks" "attack.from.history" "biological.sex" "birthing.chance" "bite.capacity" "blue.chance" "blue.signal" "body.shade" "body.size" "breed" "carried.items" "chromosome.I" "chromosome.II" "color" "conception.chance" "conceptions.history" "copulations.history" "day.perception" "death.group.identity" "death.group.size" "decision.vectors" "distance.traveled" "eighth.related.attack.cost" "eighth.related.help.cost" "energy.supply" "father.identity" "female.fertility" "fertility.status" "foraging.gains" "fourth.related.attack.cost" "fourth.related.help.cost" "fully.decayed" "generation.number" "group.identity" "group.transfers.history" "half.related.attack.cost" "half.related.help.cost" "heading" "help.from.history" "helper-name" "helper-value" "hidden.chance" "hidden?" "identity.I" "identity.II" "infancy.chance" "infanticide.history" "is.alive" "is.resting" "juvenility.chance" "label" "label-color" "life.history" "litter.size" "living.chance" "meta.id" "mother.identity" "mother.initiated.birth" "mother.initiated.weaning" "mutation.chance" "my.environment" "my.identity" "my.mother" "natal.group.identity" "natal.group.size" "night.perception" "not.related.attack.cost" "not.related.help.cost" "pen-mode" "pen-size" "red.chance" "red.signal" "sex.ratio" "size" "survival.chance" "take.measurements" "ticks.at.birth" "ticks.at.conception" "ticks.at.death" "ticks.at.sexual.maturity" "ticks.at.weaning" "total.energy.cost" "total.energy.gains" "visual.angle" "visual.range" "weaning.chance" "whole.related.attack.cost" "whole.related.help.cost" "x.magnitude" "xcor" "y.magnitude" "ycor" "yellow.chance" "yellow.signal" ]
+  report [ "actions.completed" "adult.bite.capacity" "adult.blue.chance" "adult.body.shade" "adult.body.size" "adult.conception.chance" "adult.day.perception" "adult.energy.supply" "adult.hidden.chance" "adult.litter.size" "adult.living.chance" "adult.mutation.chance" "adult.night.perception" "adult.red.chance" "adult.sex.ratio" "adult.survival.chance" "adult.visual.angle" "adult.visual.range" "adult.yellow.chance" "adulthood.chance" "age" "age.in.ticks" "attack.from.history" "biological.sex" "birthing.chance" "bite.capacity" "blue.chance" "blue.signal" "body.shade" "body.size" "breed" "carried.items" "chromosome.I" "chromosome.II" "color" "conception.chance" "conceptions.history" "copulations.history" "day.perception" "death.group.identity" "death.group.size" "decision.vectors" "distance.traveled" "eighth.related.attack.cost" "eighth.related.help.cost" "energy.supply" "father.identity" "female.fertility" "fertility.status" "foraging.gains" "fourth.related.attack.cost" "fourth.related.help.cost" "fully.decayed" "generation.number" "group.identity" "group.transfers.history" "half.related.attack.cost" "half.related.help.cost" "heading" "help.from.history" "helper-name" "helper-value" "hidden.chance" "hidden?" "identity.I" "identity.II" "infancy.chance" "infanticide.history" "is.alive" "is.resting" "juvenility.chance" "label" "label-color" "life.history" "litter.size" "living.chance" "meta.id" "mother.identity" "mother.initiated.birth" "mother.initiated.weaning" "mutation.chance" "my.environment" "my.identity" "my.mother" "natal.group.identity" "natal.group.size" "night.perception" "not.related.attack.cost" "not.related.help.cost" "pen-mode" "pen-size" "previous.identity" "red.chance" "red.signal" "sex.ratio" "size" "survival.chance" "take.measurements" "ticks.at.birth" "ticks.at.conception" "ticks.at.death" "ticks.at.sexual.maturity" "ticks.at.weaning" "total.energy.cost" "total.energy.gains" "visual.angle" "visual.range" "weaning.chance" "whole.related.attack.cost" "whole.related.help.cost" "x.magnitude" "xcor" "y.magnitude" "ycor" "yellow.chance" "yellow.signal" ]
 end
 
 

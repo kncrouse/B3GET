@@ -182,6 +182,7 @@ turtles-own [
   born.in.simulation               ; True when the individual was born during THIS simulation; false when it came from an imported population file
   my.mother                        ; Anima1's mother
   mother.identity                  ; Identity of the anima1's mother
+  previous.identity                ; Identity the anima1 had in the population file it was imported from; nobody if born here
   father.identity                  ; Identity of the anima1's father
   natal.group.identity             ; Identity of the group to which the individual was born
   natal.group.size                 ; Size of the group when the indivdual was born
@@ -379,6 +380,7 @@ globals [
   model-name                       ; Should be B3GET
   model-version                    ; Current version of B3GET
   simulation-id                    ; Randomly generated simulation identity
+  used-anima1-identities           ; Table of every anima1 identity given in this simulation, so none is given twice
 
   ; --------------------------------------------------------------------------------------------------------
   ; PARAMETERS
@@ -625,6 +627,25 @@ end
 
 to-report generate-population-id
   report ( word "p" generate-timestamp )
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; CREATE A UNIQUE ANIMA1 IDENTITY
+;
+; Reports a new anima1 identity: the simulation identity, "-a" for anima1, and a random six-digit number, such
+; as sMXQ2K7-a483120. The simulation identity keeps identities from different simulations apart; the number is
+; drawn again until it is one no anima1 in this simulation has had, dead or alive.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to-report generate-anima1-identity
+  if ( used-anima1-identities = 0 ) [ set used-anima1-identities table:make ]   ; clear-all sets it to 0
+  if ( table:length used-anima1-identities >= 900000 )
+  [ error "Every six-digit anima1 identity has been used in this simulation." ]
+  let new-identity ( word simulation-id "-a" ( 100000 + random 900000 ) )
+  while [ table:has-key? used-anima1-identities new-identity ]
+  [ set new-identity ( word simulation-id "-a" ( 100000 + random 900000 ) ) ]
+  table:put used-anima1-identities new-identity true
+  report new-identity
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
@@ -3514,7 +3535,8 @@ end
 
 to initialize-from-parents [ m f ]
   set label-color white                                        ; The label color is white to be more visible.
-  set my.identity random 9999999                               ; Set identity to a random number.
+  set my.identity generate-anima1-identity                     ; Set identity to a new unique identity.
+  set previous.identity nobody                                 ; Born here, so no identity from a file.
   let mean-sex-ratio mean (list
     [sex.ratio] of m
     [sex.ratio] of f)

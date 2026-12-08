@@ -417,6 +417,7 @@ to individual-summary
       "xcor" 
       "ycor" 
       "my.identity" 
+      "previous.identity" 
       "age.in.ticks" 
       "generation.number"
       "biological.sex" 
@@ -658,6 +659,7 @@ to individual-summary
     xcor
     ycor
     my.identity
+    previous.identity
     age.in.ticks 
     generation.number
     biological.sex
@@ -2043,6 +2045,7 @@ to scan-individual
       "xcor" 
       "ycor" 
       "my.identity" 
+      "previous.identity" 
       "age.in.ticks" 
       "generation.number"
       "biological.sex" 
@@ -2180,6 +2183,7 @@ to scan-individual
     xcor
     ycor
     my.identity
+    previous.identity
     age.in.ticks 
     generation.number
     biological.sex

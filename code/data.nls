@@ -179,6 +179,7 @@ to set-population-column [ header value ]
         ( header = "generation.number" ) [ set generation.number value ]
         ( header = "my.mother" ) [ set my.mother value ]
         ( header = "mother.identity" ) [ set mother.identity value ]
+        ( header = "previous.identity" ) [ set previous.identity value ] ; replaced by assign-imported-identities
         ( header = "father.identity" ) [ set father.identity value ]
         ( header = "natal.group.identity" ) [ set natal.group.identity value ]
         ( header = "natal.group.size" ) [ set natal.group.size value ]
@@ -243,22 +244,20 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;
 ; --- GIVE EVERY IMPORTED ANIMA1 A UNIQUE IDENTITY
 ;
-; Reports a table from each identity in the file to the identity the animal now has. An animal keeps the
-; file's identity unless another animal already has it or it is the placeholder 9999999; then it gets a new
-; random one.
+; Reports a table from each identity in the file to the identity the animal now has. Every imported animal gets
+; a new identity from generate-anima1-identity, which carries this simulation's identity, and keeps the one it
+; had in the file as previous.identity, so its lineage can be followed back through saved files. The
+; placeholder 9999999 names no earlier animal, so it leaves previous.identity as nobody.
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
 to-report assign-imported-identities
   set code-location "assign-imported-identities"
   let table-of-ids table:make
   ask anima1s [
-    
-    ifelse ( table:has-key? table-of-ids my.identity or my.identity = 9999999 )
-    [ let new-id random 9999999
-      table:put table-of-ids my.identity new-id
-      set my.identity new-id ]
-    
-    [ table:put table-of-ids my.identity my.identity ]]
+    set previous.identity ifelse-value ( my.identity = 9999999 ) [ nobody ] [ my.identity ]
+    let new-id generate-anima1-identity
+    table:put table-of-ids my.identity new-id
+    set my.identity new-id ]
   report table-of-ids
 end
 
@@ -481,6 +480,7 @@ to-report population-file-columns
   report (list
     "breed"
     "my.identity"
+    "previous.identity"
     "age"
     "generation.number"
     "color"
@@ -550,6 +550,7 @@ to-report population-column-value [ text ] ; turtle reporter
   report (ifelse-value
     ( text = "breed" ) [ breed ]
     ( text = "my.identity" ) [ my.identity ]
+    ( text = "previous.identity" ) [ previous.identity ]
     ( text = "age" ) [ age.in.ticks ]
     ( text = "generation.number" ) [ generation.number ]
     ( text = "color" ) [ color ]
