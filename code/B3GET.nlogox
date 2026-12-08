@@ -1308,11 +1308,12 @@ end
 ; UPDATE CALLER TO BE DEAD
 ;
 ; The caller's status is updated to dead, which triggers some tracking records and visual changes. The
-; caller's state is perminantly set to dead and it can no longer be seen by other individuals.
+; caller's state is perminantly set to dead and it can no longer be seen by other individuals. Any living
+; gestatee of the caller dies with it.
 ;
 ; ENTRY: is.alive group.identity, anima1s in group
 ;
-; EXIT:  ticks.at.death death.group.identity
+; EXIT:  ticks.at.death death.group.identity, the caller's gestatees dead
 ;
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
@@ -1328,9 +1329,10 @@ to set-to-dead
   set decision.vectors []
   clear-cost-indexes
   set actions.completed []
-  ask anima1s with
-  [ my.mother = [my.identity] of myself and is.alive ] [       ; Update probable future cause of death of
-    set cause.of.death ( word "Mother has died." ) ]           ; a mother's offspring.
+  ask anima1s with [ my.mother = myself and                    ; A gestatee cannot survive its mother's
+    life.history = "gestatee" and is.alive ] [                 ; death, so the dying anima1's living
+    set cause.of.death "Mother has died."                      ; gestatees die with her, in the same step.
+    set-to-dead ]
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
@@ -2527,7 +2529,7 @@ end
 
 to check-infancy [ cost ]
   complete-action self "check-infancy" cost                    ; Record that this action has started.
-  ifelse ( my.mother = nobody )                                ; Caller cannot survive if its mother is dead.
+  ifelse ( my.mother = nobody or not [is.alive] of my.mother )  ; Caller cannot survive if its mother is dead.
   [ set-to-dead ]
   [ set infancy.chance get-updated-value infancy.chance cost   ; Apply update procedure to infancy chance.
     complete-action self "update-infancy-chance" 0             ; Record that this action has been completed.
