@@ -319,7 +319,8 @@ end
 ; --- UPDATE MOTHER LINKS
 ;
 ; Turns each my.mother identity number back into the mother it names, and sets mother.identity to match, as
-; birth does. A mother who is not in the file leaves my.mother as nobody.
+; birth does. A mother who is not in the file leaves my.mother as nobody. A father who is in the file has a new
+; identity now, so father.identity is changed to it; a father who is not keeps the file's value (N79).
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
 to update-mother-links [ table-of-ids ]
@@ -330,6 +331,8 @@ to update-mother-links [ table-of-ids ]
       set my.mother one-of anima1s with [ table:get table-of-ids [my.mother] of myself = my.identity  ]
       if ( my.mother != nobody ) [ set mother.identity [my.identity] of my.mother ] ] ; keep mother.identity matching the mother, as at birth
     [ set my.mother nobody ]
+    if ( table:has-key? table-of-ids father.identity ) [         ; the father is in the file, so name him
+      set father.identity table:get table-of-ids father.identity ] ; by the identity he has now (N79)
   ]
 end
 
@@ -560,6 +563,7 @@ to-report population-file-columns
     "chromosome.II"
     "my.mother"
     "mother.identity"
+    "father.identity"
     "take.measurements"
     "helper-name"
     "helper-value"
@@ -572,7 +576,7 @@ end
 ; Turtle reporter, for a living anima1: the value save-population writes in column TEXT. Mothers and carried
 ; animals are written as identity numbers, chromosomes as csv text, and a column an anima1 does not have as 0.
 ; A mother who is dead is written as nobody in my.mother, since only living animals are saved; mother.identity
-; still names her.
+; still names her, and father.identity names the father.
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
 to-report population-column-value [ text ] ; turtle reporter
@@ -633,6 +637,7 @@ to-report population-column-value [ text ] ; turtle reporter
     ( text = "chromosome.II" ) [ csv:to-string chromosome.II ]
     ( text = "my.mother" ) [ ifelse-value ( my.mother != nobody and [is.alive] of my.mother ) [ [my.identity] of my.mother ] [ nobody ] ] ; a dead mother has no row, so nobody (N77, Q66)
     ( text = "mother.identity" ) [ mother.identity ]            ; names the mother even when she is dead (N77, Q66)
+    ( text = "father.identity" ) [ father.identity ]            ; names the father, alive or dead (N79)
     ( text = "take.measurements" ) [ take.measurements ]
     [ 0 ])
 end

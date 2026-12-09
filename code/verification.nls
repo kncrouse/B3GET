@@ -537,7 +537,7 @@ to-report saved-columns-that-differ [ file-a file-b ]
   ; FILE-B is saved after FILE-A was imported, and import gives every animal a new identity and keeps
   ; the old one as previous.identity, so a row in FILE-B partners the row in FILE-A whose my.identity is
   ; its previous.identity. my.identity and previous.identity therefore change by design and are not
-  ; compared; the identities FILE-B's my.mother, mother.identity and carried.items name are translated
+  ; compared; the identities FILE-B's my.mother, mother.identity, father.identity and carried.items name are translated
   ; back to FILE-A's before comparing. "missing-row" means a row in FILE-A has no partner in FILE-B.
   let rows-a csv:from-file file-a
   let rows-b csv:from-file file-b
@@ -583,7 +583,7 @@ to-report saved-cells-match? [ column value partner-value identity-in-a ]
   ; Whether one animal cell of the first saved file matches its partner in the second, after the
   ; identities the second file names are translated back with IDENTITY-IN-A. An identity not in the
   ; table, such as a mother who was not saved, is compared as it is.
-  if ( member? column [ "my.mother" "mother.identity" ] and table:has-key? identity-in-a partner-value )
+  if ( member? column [ "my.mother" "mother.identity" "father.identity" ] and table:has-key? identity-in-a partner-value )
   [ report value = table:get identity-in-a partner-value ]
   if ( column = "carried.items" ) [
     report saved-identity-list value = map [ i -> ifelse-value ( table:has-key? identity-in-a i )
