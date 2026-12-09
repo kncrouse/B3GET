@@ -592,10 +592,8 @@ to-report saved-cells-match? [ column value partner-value identity-in-a ]
 end
 
 to-report saved-identity-list [ value ]
-  ; The identities in one saved carried.items cell, as a list.
-  if ( is-list? value ) [ report value ]
-  if ( is-string? value and not empty? value and first value = "[" ) [ report read-from-string value ]
-  report ( list value )
+  ; The identities in one saved carried.items cell, as a list, read as import reads them.
+  report read-identity-list value
 end
 
 to-report shipped-population-files
@@ -701,14 +699,10 @@ to-report file-cell [ header row column-name ]
 end
 
 to-report file-carried-ids [ value ]
-  ; The identities in one carried.items cell. Import reads a text list with run-result; this reads it
-  ; with read-from-string, which runs nothing. Text it cannot read comes back as itself, so the
-  ; names-a-row check reports it.
-  if ( is-list? value ) [ report value ]
-  if ( value = "" or value = "[]" ) [ report [] ]
-  let ids ( list value )
-  if ( is-string? value and first value = "[" ) [ carefully [ set ids read-from-string value ] [ ] ]
-  report ifelse-value ( is-list? ids ) [ ids ] [ ( list ids ) ]
+  ; The identities in one carried.items cell, read with read-identity-list as import reads them, which
+  ; runs nothing. A piece that is not an identity comes back as itself, so the names-a-row check
+  ; reports it.
+  report read-identity-list value
 end
 
 to-report allele-has-five-parts? [ g ]

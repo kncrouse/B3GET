@@ -263,24 +263,53 @@ to-report assign-imported-identities
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
+; --- READ A LIST OF IDENTITIES FROM ONE CELL
+;
+; Reports the identities in one carried.items cell of a population file, without running the cell as code. A
+; save writes a list of text identities without quote marks, such as [sAB12CD-a483120 sAB12CD-a211873], which
+; run-result and read-from-string cannot read. So the brackets are taken off and the text is split at spaces.
+; A piece that starts with a digit is read as a number, as in older files such as the shipped ones; any other
+; piece stays text. A list is reported as it is, "" and "[]" give [], and any other single value becomes a
+; list of one.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to-report read-identity-list [ value ]
+  if ( is-list? value ) [ report value ]
+  if ( not is-string? value ) [ report ( list value ) ]
+  let cell-text value
+  if ( not empty? cell-text and first cell-text = "[" ) [ set cell-text but-first cell-text ]
+  if ( not empty? cell-text and last cell-text = "]" ) [ set cell-text but-last cell-text ]
+  let identities []
+  let piece ""
+  foreach ( lput " " ( n-values length cell-text [ i -> item i cell-text ] ) ) [ c ->
+    ifelse ( c = " " ) [
+      if ( not empty? piece ) [
+        let identity piece
+        if ( member? first piece "0123456789" ) [ carefully [ set identity read-from-string piece ] [ ] ]
+        set identities lput identity identities ]
+      set piece "" ]
+    [ set piece word piece c ] ]
+  report identities
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
 ; --- UPDATE CARRIED ITEMS
 ;
-; Turns the identity numbers in each carried.items list back into the animals they name. An identity that is
-; not in TABLE-OF-IDS is dropped.
+; Turns the identities in each carried.items list back into the animals they name. An identity that is not in
+; TABLE-OF-IDS is dropped.
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
 to update-carried-items [ table-of-ids ]
   set code-location "update-carried-items"
   ask anima1s [
-    if ( is-string? carried.items and length carried.items > 0 ) [ set carried.items run-result carried.items ]
+    if ( is-string? carried.items ) [ set carried.items read-identity-list carried.items ] ; runs nothing from the file
     let new-carried-items []
     ifelse ( not is-list? carried.items ) 
     [ set carried.items [] ]
-    [ foreach carried.items [ itm ->
-      if ( is-number? itm ) [
-        let object nobody
-        if ( table:has-key? table-of-ids itm ) [ set object one-of anima1s with [ my.identity  = ( table:get table-of-ids itm ) ]]
-        if ( object != nobody ) [ set new-carried-items lput object new-carried-items ]]
+    [ foreach carried.items [ itm ->                             ; text identities and older number ones alike
+      let object nobody
+      if ( table:has-key? table-of-ids itm ) [ set object one-of anima1s with [ my.identity  = ( table:get table-of-ids itm ) ]]
+      if ( object != nobody ) [ set new-carried-items lput object new-carried-items ]
     ]]
     set carried.items new-carried-items                         ; Keep only the animals found (N66)
   ]
