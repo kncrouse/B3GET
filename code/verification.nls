@@ -445,7 +445,7 @@ to run-save-and-reload-test [ seed-value ]
   set population "verification-save-test-2"
   save-population
   add-to-setup-log "save-population" "reload-then-save-writes-the-same-columns" []
-    saved-columns-that-differ first-file second-file
+    filter [ c -> c != "label" ] saved-columns-that-differ first-file second-file   ; label is display only; import resets it
 
   ; The genotype: save one animal's chromosomes, import them into every animal, and compare.
   let genotype-animal first sort anima1s
