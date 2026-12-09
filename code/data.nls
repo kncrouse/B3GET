@@ -329,6 +329,7 @@ to initialize-imported-anima1s
     set decision.vectors []
     set my.environment []
     set actions.completed []
+    set cause.of.death ""                                     ; not saved; text, so a death record is never 0
     set label-color white
     set solitary? ifelse-value ( count anima1s with [ group.identity = [group.identity] of myself ] > 1 ) [ false ] [ true ]
 

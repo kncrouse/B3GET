@@ -1253,8 +1253,8 @@ to animals-update
         [group.identity] of myself pgroups.here
         set pgroup.identity one-of modes pgroups.here ]
 
-      set cause.of.death ""
-    ]
+      if ( is.alive ) [ set cause.of.death "" ]                     ; A living anima1's likely cause of death is
+    ]                                                               ; cleared each timestep; a dead one keeps it.
 
   ] [ print-hidden-error ( word "INDVIDUALS UPDATE ERROR: " error-message ) ]    ; If error occurs, print out error message.
 
