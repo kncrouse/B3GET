@@ -3772,19 +3772,31 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-adult-males-not-supply-to
-  report min-one-of anima1z with [ life.history = "adult" and biological.sex = "male" and my-actions-include "supply-to" ] [ who ]
+  ; A supply attempt is allowed, since a test genotype may ask for one and the model blocks it; only energy actually given fails.
+  report min-one-of anima1z with [ life.history = "adult" and biological.sex = "male" and gave-supplied-energy-this-timestep? ] [ who ]
 end
 
 to-report assert-individuals-not-pregnant-or-lactating-not-supply-to-other-agents
-  report min-one-of anima1z with [ ( fertility.status != "pregnant" and fertility.status != "lactating" ) and my-actions-include "supply-to" ] [ who ]
+  ; A supply attempt by a female who is not pregnant or lactating is allowed (the model blocks it); only energy actually given fails, unless she weaned in this same timestep.
+  report min-one-of anima1z with [ ( fertility.status != "pregnant" and fertility.status != "lactating" ) and not my-actions-include "weaned-offspring" and gave-supplied-energy-this-timestep? ] [ who ]
+end
+
+to-report gave-supplied-energy-this-timestep?
+  ; True when the caller tried to supply an animal this timestep and that animal's record shows energy received from the caller.
+  ; receive-from writes "update-energy", naming the giver, only when more than 0 energy moves.
+  let records reduce sentence [actions.completed] of anima1z
+  let supplied map [ a -> item 1 a ] filter [ a -> item 0 a = self and item 2 a = "supply-to" ] records
+  report length filter [ a -> member? item 0 a supplied and item 1 a = self and item 2 a = "update-energy" ] records > 0
 end
 
 to-report assert-infants-not-supply-to
-  report min-one-of anima1z with [ life.history = "infant" and my-actions-include "supply-to" ] [ who ]
+  ; A supply attempt is allowed, since a test genotype may ask for one and the model blocks it; only energy actually given fails.
+  report min-one-of anima1z with [ life.history = "infant" and gave-supplied-energy-this-timestep? ] [ who ]
 end
 
 to-report assert-juveniles-not-supply-to
-  report min-one-of anima1z with [ life.history = "juvenile" and my-actions-include "supply-to" ] [ who ]
+  ; A supply attempt is allowed, since a test genotype may ask for one and the model blocks it; only energy actually given fails.
+  report min-one-of anima1z with [ life.history = "juvenile" and gave-supplied-energy-this-timestep? ] [ who ]
 end
 
 
