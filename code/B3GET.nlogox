@@ -1309,11 +1309,11 @@ end
 ;
 ; The caller's status is updated to dead, which triggers some tracking records and visual changes. The
 ; caller's state is perminantly set to dead and it can no longer be seen by other individuals. Any living
-; gestatee of the caller dies with it.
+; gestatee of the caller dies with it, and the caller drops everything it carries.
 ;
 ; ENTRY: is.alive group.identity, anima1s in group
 ;
-; EXIT:  ticks.at.death death.group.identity, the caller's gestatees dead
+; EXIT:  ticks.at.death death.group.identity, the caller's gestatees dead, carried.items empty
 ;
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
@@ -1333,6 +1333,7 @@ to set-to-dead
     life.history = "gestatee" and is.alive ] [                 ; death, so the dying anima1's living
     set cause.of.death "Mother has died."                      ; gestatees die with her, in the same step.
     set-to-dead ]
+  set carried.items []                                         ; A dead anima1 drops everything it carries.
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
