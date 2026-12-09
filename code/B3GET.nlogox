@@ -1309,8 +1309,7 @@ end
 ;
 ; The caller's status is updated to dead, which triggers some tracking records and visual changes. The
 ; caller's state is perminantly set to dead and it can no longer be seen by other individuals. Any living
-; gestatee of the caller dies with it, and every living offspring records "Mother has died." as a likely
-; cause of death.
+; gestatee of the caller dies with it.
 ;
 ; ENTRY: is.alive group.identity, anima1s in group
 ;
@@ -1330,11 +1329,10 @@ to set-to-dead
   set decision.vectors []
   clear-cost-indexes
   set actions.completed []
-  ask anima1s with [ my.mother = myself and is.alive ]         ; Every living offspring of the caller records
-  [ set cause.of.death "Mother has died." ]                    ; its mother's death as a likely cause.
   ask anima1s with [ my.mother = myself and                    ; A gestatee cannot survive its mother's
-    life.history = "gestatee" and is.alive ]                   ; death, so the dying anima1's living
-  [ set-to-dead ]                                              ; gestatees die with her, in the same step.
+    life.history = "gestatee" and is.alive ] [                 ; death, so the dying anima1's living
+    set cause.of.death "Mother has died."                      ; gestatees die with her, in the same step.
+    set-to-dead ]
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
