@@ -3583,7 +3583,8 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-individuals-signal-when-they-turned-from-gestatee-to-infant
-  report min-one-of anima1z with [ label = "i" and ( ticks.at.birth - ticks.at.conception != age.in.ticks ) ] [ who ]
+  ; Animals read from a file are skipped: they have an age but no conception time, as the born-here checks above say.
+  report min-one-of anima1z with [ born.in.simulation and label = "i" and ( ticks.at.birth - ticks.at.conception != age.in.ticks ) ] [ who ]
 end
 
 to-report assert-infants-timestamp-for-infancy
@@ -3664,7 +3665,8 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-individuals-signal-when-they-turned-from-infant-to-juvenile
-  report min-one-of anima1z with [ label = "j" and ( ticks.at.weaning - ticks.at.conception != age.in.ticks ) ] [ who ]
+  ; Animals read from a file are skipped: they have an age but no conception time, as the born-here checks above say.
+  report min-one-of anima1z with [ born.in.simulation and label = "j" and ( ticks.at.weaning - ticks.at.conception != age.in.ticks ) ] [ who ]
 end
 
 to-report assert-juveniles-timestamp-for-juvenility
@@ -3729,7 +3731,8 @@ to-report assert-cycling-females-not-any-infants
 end
 
 to-report assert-individuals-signal-when-they-turned-from-juvenile-to-adult
-  report min-one-of anima1z with [ label = "a" and ( ticks.at.sexual.maturity - ticks.at.conception != age.in.ticks ) ] [ who ]
+  ; Animals read from a file are skipped: they have an age but no conception time, as the born-here checks above say.
+  report min-one-of anima1z with [ born.in.simulation and label = "a" and ( ticks.at.sexual.maturity - ticks.at.conception != age.in.ticks ) ] [ who ]
 end
 
 to-report assert-only-adult-females-can-cycling
@@ -3794,11 +3797,13 @@ to-report assert-adults-not-demand-from
 end
 
 to-report assert-individuals-not-gestatee-or-infant-not-demand-from-other-individuals
-  report min-one-of anima1z with [ ( life.history != "gestatee" and life.history != "infant" ) and my-actions-include "demand-from" ] [ who ]
+  ; An animal weaned earlier in this same timestep may still carry out a demand it decided on as an infant; that is accepted.
+  report min-one-of anima1z with [ ( life.history != "gestatee" and life.history != "infant" ) and my-actions-include "demand-from" and not my-actions-include "update-to-juvenile" ] [ who ]
 end
 
 to-report assert-juveniles-not-demand-from
-  report min-one-of anima1z with [ life.history = "juvenile" and my-actions-include "demand-from" ] [ who ]
+  ; An animal weaned earlier in this same timestep may still carry out a demand it decided on as an infant; that is accepted.
+  report min-one-of anima1z with [ life.history = "juvenile" and my-actions-include "demand-from" and not my-actions-include "update-to-juvenile" ] [ who ]
 end
 
 
