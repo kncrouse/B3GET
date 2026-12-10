@@ -1975,7 +1975,7 @@ to run-runtime-verification-main
   add-to-runtime-log  "consider-environment"    "environments-hold-only-turtles-and-patches"                nobody    (assert-environments-with-a-non-agent)
 
   ; ---------- MAKE-DECISIONS ----------
-  add-to-runtime-log  "make-decisions"          "every-individuals-alive-decision-vectors"                  nobody    (assert-every-individuals-alive-decision-vectors)
+  ; The check that every living animal has decisions is retired: a genotype may give an animal no rule that applies, and then it rightly decides nothing; "every paid action has a decision behind it" covers actions without decisions (V140-093).
   add-to-runtime-log  "make-decisions"          "dead-individuals-not-any-decision-vectors"                 nobody    (assert-dead-individuals-not-any-decision-vectors)
   add-to-runtime-log  "make-decisions"          "gestatees-not-target-non-maternal-others"                  nobody    (assert-gestatees-not-target-non-maternal-others)
   add-to-runtime-log  "make-decisions"          "no-male-individuals-can-see-gestatee"                      nobody    (assert-no-male-individuals-can-see-gestatee)
@@ -3185,11 +3185,6 @@ end
 
 to-report assert-dead-individuals-not-any-decision-vectors
   report min-one-of anima1z with [ not is.alive and is-list? decision.vectors and length decision.vectors > 0 ] [ who ]
-end
-
-to-report assert-every-individuals-alive-decision-vectors
-  ; Newborns have none: hatch runs after make-decisions.
-  report min-one-of settled-anima1z with [ decision.vectors = [] or decision.vectors = 0 ] [ who ]
 end
 
 to-report assert-gestatees-not-target-non-maternal-others
