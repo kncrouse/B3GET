@@ -3844,7 +3844,9 @@ end
 to-report assert-animals-whose-group-transfer-history-omits-their-group
   ; join-group appends the new group to group.transfers.history in the same block that sets
   ; group.identity, so for an animal that joined this timestep the last entry is its current group.
-  report min-one-of anima1z with [ last-actions-include "joined-group" and
+  ; Only when joining was the animal's last group action of the timestep: one that joined and then left is on its own
+  ; in a new one-animal group, which is not a joined group and so is rightly not in its history.
+  report min-one-of anima1z with [ ( my-last-switch "joined-group" "left-group" ) = "on" and
     ( empty? group.transfers.history or last group.transfers.history != group.identity ) ] [ who ]
 end
 
