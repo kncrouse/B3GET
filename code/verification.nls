@@ -2485,15 +2485,19 @@ to-report assert-calls-to-update-terminal-energy-match-the-patches
 end
 
 to-report assert-calls-to-set-to-dead-match-the-newly-dead
-  ; set-to-dead is the only thing that stamps ticks.at.death with the current timestep, and three
-  ; places call it: check-mortality, animals-update's population cull and impose-selection. So the
-  ; number of animals stamped this timestep is exactly how many times it ran, and a call from
-  ; somewhere it should not be called from shows up as a surplus.
+  ; set-to-dead marks each death in ticks.at.death, so the number of animals marked dead in the timestep
+  ; that just ran is how many times it was called. A call from somewhere it should not be called from, or
+  ; a death that did not go through it, shows up as a difference.
+  ;
+  ; The clock has already moved on when this runs, so those deaths are marked ticks - 1. Unborn young that
+  ; die with their mother are left out: set-to-dead calls itself for them, and the profiler counts that
+  ; as part of the mother's call.
   ;
   ; Skipped under "reaper", where remove-from-environment also backfills ticks.at.death.
   if not profiler-window-is-valid? [ report "skipped" ]
   if ( member? "reaper" model-structure ) [ report "skipped" ]
-  report profiler:calls "set-to-dead" = count anima1s with [ not is.alive and ticks.at.death = ticks ]
+  report profiler:calls "set-to-dead" = count anima1s with [
+    not is.alive and ticks.at.death = ticks - 1 and cause.of.death != "Mother has died." ]
 end
 
 to-report assert-recorded-energy-transfers-within-calls-to-update-energy
