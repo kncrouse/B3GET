@@ -1999,7 +1999,7 @@ to run-runtime-verification-main
 
   ; ---------- DO-ACTIONS ----------
   add-to-runtime-log  "do-actions"              "calls-to-actions-same-as-number-living-individuals"        true      (assert-calls-to-actions-same-as-number-living-individuals)
-  add-to-runtime-log  "do-actions"              "there-no-actions-can-completed-with-0-cost"                true      (assert-there-no-actions-can-completed-with-0-cost)
+  add-to-runtime-log  "do-actions"              "there-no-actions-can-completed-with-0-cost"                nobody    (assert-there-no-actions-can-completed-with-0-cost)
   add-to-runtime-log  "do-actions"              "dead-individuals-not-completed-any-actions"                nobody    (assert-dead-individuals-not-completed-any-actions)
   add-to-runtime-log  "do-actions"              "every-completed-action-is-a-well-formed-record"            nobody    (assert-completed-actions-that-are-malformed)
   add-to-runtime-log  "do-actions"              "every-completed-action-reached-the-global-record"          nobody    (assert-completed-actions-missing-from-the-global-record)
@@ -3242,7 +3242,12 @@ to-report assert-not-any-living-individuals-higher-energy-cost-than-energy-gains
 end
 
 to-report assert-there-no-actions-can-completed-with-0-cost
-  report length ( filter [ i -> i = 0 ] map [ j -> last j ] actions-completed-this-timestep ) > 0
+  ; The first animal that carried out a decision that cost 0. pay-for-decision refuses these, except
+  ; under "free-lunch". This reads the decisions, not the action records, because a record that only
+  ; notes what happened, such as "is-resting", always has a cost of 0.
+  if member? "free-lunch" model-structure [ report "skipped" ]
+  report min-one-of anima1z with [
+    length filter [ v -> item 3 v = 0 and item 4 v ] decision.vectors > 0 ] [ who ]
 end
 
 
