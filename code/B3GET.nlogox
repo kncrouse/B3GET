@@ -1237,7 +1237,11 @@ to animals-update
       set my.environment []
       set decision.vectors []
       clear-cost-indexes
+      let hide-results filter [ rec -> member? item 2 rec [ "is-hidden" "not-hidden" ] ] actions.completed ; Hide outcomes of the timestep just ended.
       set actions.completed []                                      ; Clear memory from the previous timestep.
+      if ( is.alive and not empty? hide-results ) [                 ; The last hide outcome takes effect now, so an
+        set hidden? ( item 2 last hide-results = "is-hidden" )      ; animal is or is not hidden for a whole timestep,
+        complete-action self ( ifelse-value hidden? [ "hidden-this-timestep" ] [ "visible-this-timestep" ] ) 0 ] ; and the change is recorded.
       set age.in.ticks age.in.ticks + 1                             ; Advance the individual's age by one timestep.
 
       deteriorate                                                   ; Advance the individual's decay for this time
@@ -2014,6 +2018,7 @@ end
 ;
 ; This subroutine first updates the hidden chance attribute based on the cost. Then, if the caller
 ; is not a gestatee, it determines if it is hidden base on the probability set by hidden cost.
+; The new status takes effect at the start of the next timestep, so it holds for the whole of that timestep.
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
 to hide [ cost ]
@@ -2021,12 +2026,10 @@ to hide [ cost ]
   set hidden.chance get-updated-value hidden.chance cost     ; Apply update procedure to hidden chance.
   if ( life.history != "gestatee" ) [                        ; Check that the caller is not a gestatee
     ifelse ( random-float 1.0 < hidden.chance ) [            ; and then calculate a probability of
-      set hidden? true                                       ; being hidden.
-      complete-action self "is-hidden" 0
-    ][                                                       ; Update status to be hidden or not
-      set hidden? false                                      ; hidden based on probability calculation.
-      complete-action self "not-hidden" 0
-  ]]
+      complete-action self "is-hidden" 0                     ; being hidden. Only the outcome is recorded here:
+    ][                                                       ; it takes effect at the start of the next timestep
+      complete-action self "not-hidden" 0                    ; (animals-update), so an animal is or is not hidden
+  ]]                                                         ; for a whole timestep.
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;

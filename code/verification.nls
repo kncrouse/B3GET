@@ -1999,7 +1999,7 @@ to run-runtime-verification-main
   add-to-runtime-log  "hide"                    "call-count-matches-actions"                                true      (assert-call-count-matches-actions "hide")
   add-to-runtime-log  "hide"                    "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "hide")
   add-to-runtime-log  "hide"                    "individuals-hidden-not-seen-by-others"                     nobody    (assert-individuals-hidden-not-seen-by-others)
-  add-to-runtime-log  "hide"                    "hidden-flag-matches-the-branch-it-took"                    nobody    (assert-flag-matches-its-last-action "is-hidden" "not-hidden")
+  add-to-runtime-log  "hide"                    "hidden-flag-matches-the-branch-it-took"                    nobody    (assert-flag-matches-its-last-action "hidden-this-timestep" "visible-this-timestep")
   add-to-runtime-log  "hide"                    "no-gestatee-ever-took-either-branch"                       nobody    (assert-gestatees-that-changed-their-hidden-flag)
 
   ; ---------- REST ----------
@@ -4791,6 +4791,7 @@ to-report my-flag-for [ on-action ]
     ( on-action = "red-signal-on" ) [ red.signal ]
     ( on-action = "blue-signal-on" ) [ blue.signal ]
     ( on-action = "is-hidden" ) [ hidden? ]
+    ( on-action = "hidden-this-timestep" ) [ hidden? ]          ; Hidden status is applied at the start of the timestep.
     ( on-action = "is-resting" ) [ is.resting ]
     [ "unknown" ] )
 end
