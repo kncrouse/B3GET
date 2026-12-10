@@ -442,7 +442,7 @@ to-report g8tes-get-action [ action-code ]
     ( action-code = "CLG" ) [ "cling-to" ]
     ( action-code = "SQM" ) [ "squirm-from" ]
     ( action-code = "HLP" ) [ "help" ]
-    ( action-code = "ATK" ) [ "hurt" ] ; change to HRT??
+    ( action-code = "ATK" ) [ "attack" ]
     ( action-code = "MTW" ) [ "mate-with" ]
     
     ( action-code = "RST" ) [ "rest" ]

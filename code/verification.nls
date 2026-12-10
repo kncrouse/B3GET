@@ -3140,7 +3140,7 @@ end
 
 to-report assert-animals-deciding-on-actions-do-actions-cannot-perform
   ; Accepts only the names do-actions actually dispatches, not every name in the sta2us genotype
-  ; lexicon, because action-code-list has `hurt` and `kick-out` but not `attack` or `expel`. This
+  ; lexicon, because action-code-list has `kick-out`, which is performed as `expel`. This
   ; matters because pay-for-decision deducts the energy BEFORE the dispatch, so a decision naming
   ; anything else is paid for in full and then does nothing at all.
   let dispatched verification-dispatched-actions
@@ -3276,9 +3276,9 @@ to-report assert-no-one-resting-and-performing-actions-only-done-when-not-restin
   ;
   ; CORRECTED 2026-09-12, three names: "hide" was in this list, but do-actions dispatches hide in the
   ; branch that runs whether or not an animal is resting, so a resting animal hiding was a legitimate
-  ; state being reported as a fault; "hurt" and "move-away-from" are decision names that no
-  ; completed-action record ever carries -- the records are "attack" and "move-toward" -- so those
-  ; two entries could never match anything.
+  ; state being reported as a fault; "move-away-from" and an old name for "attack" are
+  ; decision names that no completed-action record ever carries -- the records are "move-toward" and
+  ; "attack" -- so those two entries could never match anything.
   report min-one-of anima1z with [ is.resting and not last-actions-include "rest" 
     and ( last-actions-include "move-toward" or last-actions-include "turn-right" 
       or last-actions-include "turn-left" or last-actions-include "go-forward" or last-actions-include "set-heading" 

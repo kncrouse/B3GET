@@ -560,7 +560,7 @@ to-report action-code-list
     "cling-to" 
     "squirm-from"
     "help" 
-    "hurt" 
+    "attack" 
     "mate-with" 
     "do-nothing" ]
 end
