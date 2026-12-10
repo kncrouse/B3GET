@@ -176,7 +176,6 @@ turtles-own [
   ; --------------------------------------------------------------------------------------------------------
 
   take.measurements                ; When true, record these individuals
-  solitary?                        ; When true, the anima1 is in a group by itself
   age.in.ticks                     ; The number of timesteps since the anima1 was conceived
   generation.number                ; Generation of the individual, which is one more than its mother
   born.in.simulation               ; True when the individual was born during THIS simulation; false when it came from an imported population file
@@ -2954,9 +2953,8 @@ to join-group [ group-id ]
   ifelse ( group.identity != group-id ) [                      ; If the caller is not already parf of group:
 
     leave self 0                                               ; Determine if the caller leaves current group.
-    ifelse ( solitary? ) [                                     ; If the caller has left its group
-
-      set solitary? false
+    ifelse ( alone? ) [                                        ; If the caller is now alone in its group, it has
+                                                               ; left (or was alone already) and is free to join.
       set group.identity group-id                              ; Establish input value as the current group.
       set label "="                                            ; Visually indicate that caller has joined group.
       set group.transfers.history                              ; Caller keeps a record of transferring to group.
@@ -2984,8 +2982,20 @@ to leave-group
   set group.identity ( random 10000 *                          ; Caller is established as singular member
     140 + one-of base-colors )                                 ; of new group.
   set label "~"                                                ; Visually indicate that the caller left old
-  set solitary? true                                           ; group.
+                                                               ; group.
   complete-action self "left-group" 0
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; IS THE CALLER ALONE IN ITS GROUP?
+;
+; Worked out from the real group each time it is asked, rather than stored, so it is always true to the
+; group at that moment, whoever has joined, left, died or been born since. (Replaces the stored solitary?
+; flag, which changed only when the caller itself joined or left.)
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to-report alone?
+  report not any? other anima1s with [ is.alive and group.identity = [ group.identity ] of myself ]
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;

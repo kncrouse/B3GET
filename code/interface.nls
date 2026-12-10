@@ -1506,7 +1506,7 @@ to plot-groups-columns
 end
 
 to-report get-sorted-groups
-  report sort remove-duplicates [group.identity] of anima1s with [ is.alive and not solitary? and take.measurements]
+  report sort remove-duplicates [group.identity] of anima1s with [ is.alive and not alone? and take.measurements]   ; Groups of more than one, from the real groups now.
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;        

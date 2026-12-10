@@ -2252,7 +2252,7 @@ to run-runtime-verification-main
   add-to-runtime-log  "join-group"              "calls-to-join-group-less-than-or-equal-to-number-actions"  true      (assert-calls-to-join-group-less-than-or-equal-to-number-actions)
   add-to-runtime-log  "join-group"              "gestatees-not-join-groups"                                 nobody    (assert-gestatees-not-join-groups)
   add-to-runtime-log  "join-group"              "group-identity-is-shared-and-numeric"                      nobody    (assert-animals-with-a-non-numeric-group)
-  add-to-runtime-log  "join-group"              "solitary-flag-agrees-with-the-group"                       nobody    (assert-animals-whose-solitary-flag-disagrees)
+  ; The check that the stored solitary flag agrees with the group is retired: the flag is gone, and alone? is worked out from the group each time (V140-091).
   add-to-runtime-log  "join-group"              "joining-a-group-is-written-into-the-transfer-history"      nobody    (assert-animals-whose-group-transfer-history-omits-their-group)
 
   ; ---------- LEAVE-GROUP ----------
@@ -3836,10 +3836,6 @@ end
 ; JOIN-GROUP
 ; ---------------------------------------------------------------------------------------------------------
 
-to-report assert-animals-whose-solitary-flag-disagrees
-  ; solitary? is set at import and maintained by the group transfers; it should mean what it says.
-  report min-one-of anima1z with [ solitary? = ( count anima1z with [ group.identity = [ group.identity ] of myself ] > 1 ) ] [ who ]
-end
 
 to-report assert-animals-whose-group-transfer-history-omits-their-group
   ; join-group appends the new group to group.transfers.history in the same block that sets
@@ -4605,13 +4601,13 @@ to-report assert-imported-dead-count
 end
 
 to-report assert-animals-with-a-non-boolean-flag
-  ; Twelve columns of the population file are true or false. import-population writes each one
+  ; Eleven columns of the population file are true or false. import-population writes each one
   ; straight into its variable, and everything downstream branches on them without checking the type
   ; it got: a string "true" is truthy to no NetLogo test at all.
   report min-one-of anima1s with [
     not is-boolean? is.alive or not is-boolean? hidden? or not is-boolean? is.resting or
     not is-boolean? fully.decayed or not is-boolean? yellow.signal or not is-boolean? red.signal or
-    not is-boolean? blue.signal or not is-boolean? solitary? or not is-boolean? born.in.simulation or
+    not is-boolean? blue.signal or not is-boolean? born.in.simulation or
     not is-boolean? mother.initiated.birth or not is-boolean? mother.initiated.weaning or
     not is-boolean? take.measurements ] [ who ]
 end

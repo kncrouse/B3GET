@@ -447,7 +447,7 @@ to-report status-of [ target ]
       ( shade-of? color [color] of target) [ "#" ] [ "" ])
     let target-proximity (ifelse-value ( distance-to-target < 0.5 * size ) [ "<" ] 
       ( distance-to-target > 0.66 * maximum-visual-range * visual.range ) [ ">" ] [ "|" ] )
-    let target-alone ifelse-value ( [ solitary? ] of target = false ) [ "∴" ] [ "⋅" ]
+    let target-alone ifelse-value ( [ alone? ] of target ) [ "⋅" ] [ "∴" ]   ; Alone or in company, from its real group now.
     
     set status-report (word status-report                    ; Create a status from all 
       target-kind                                            ; variables.
