@@ -338,12 +338,13 @@ to-report run-test-file [ file-name seed-value ticks-per-file verify-every exerc
       ifelse ( tick-number = 1 or tick-number mod verify-every = 0 ) [
         run-verification-over-one-tick
         set rows ( sentence rows ( verification-tag-rows seed-value file-name "runtime" runtime-verification-log ) )
-        foreach ( system-documented-subroutines file-name ) [ this-subroutine ->
-          if ( profiler:calls this-subroutine > 0 and not member? this-subroutine exercised ) [
-            set exercised lput this-subroutine exercised ] ]
       ] [
         go
       ]
+      ; Look on every timestep, not only the checked ones, so a rare action is not missed.
+      foreach ( system-documented-subroutines file-name ) [ this-subroutine ->
+        if ( not member? this-subroutine exercised and carried-out-this-timestep? this-subroutine ) [
+          set exercised lput this-subroutine exercised ] ]
       set tick-number tick-number + 1
     ]
 
@@ -359,6 +360,19 @@ to-report run-test-file [ file-name seed-value ticks-per-file verify-every exerc
     set rows lput ( verification-error-row seed-value file-name error-message ) rows
   ]
   report rows
+end
+
+to-report carried-out-this-timestep? [ subroutine-name ]
+  ; Did any animal carry out this action this timestep? For squirm-from and help, starting the
+  ; action is not enough: the carrier must have dropped the caller, or the help must have arrived.
+  let records actions-completed-this-timestep
+  report ( ifelse-value
+    ( subroutine-name = "squirm-from" ) [
+      not empty? filter [ a -> item 2 a = "squirm-from" and
+        not empty? filter [ b -> item 2 b = "drop-complete" and item 0 b = item 1 a and item 1 b = item 0 a ] records ] records ]
+    ( subroutine-name = "help" ) [
+      not empty? filter [ a -> item 2 a = "aid-complete" ] records ]
+    [ not empty? filter [ a -> item 2 a = subroutine-name ] records ] )
 end
 
 to run-save-and-reload-test [ seed-value ]
