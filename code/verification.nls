@@ -2030,7 +2030,7 @@ to run-runtime-verification-main
   add-to-runtime-log  "survival-chance"         "call-count-matches-actions"                                true      (assert-call-count-matches-actions "survival-chance")
   add-to-runtime-log  "survival-chance"         "the-value-it-wrote-is-strictly-inside-zero-and-one"         nobody    (assert-trait-updated-into-the-open-unit-interval "survival-chance")
   add-to-runtime-log  "survival-chance"         "all-individuals-survival-chance-between-zero-and-one"      nobody    (assert-all-individuals-survival-chance-between-zero-and-one)
-  add-to-runtime-log  "survival-chance"         "there-not-any-individuals-low-survival-chance-and-alive"   nobody    (assert-there-not-any-individuals-low-survival-chance-and-alive)
+  ; The check that no living animal has a low survival chance is retired: a living animal can have one for a while, for example after a harmful mutation (V140-105).
 
   ; ---------- BODY-SIZE ----------
   add-to-runtime-log  "body-size"               "call-count-within-decisions"                               true      (assert-call-count-within-decisions "body-size")
@@ -3314,10 +3314,6 @@ to-report assert-survival-chance-calls-within-decisions-plus-calls-from-aid-and-
   if not profiler-window-is-valid? [ report "skipped" ]
   report ( profiler:calls "survival-chance" ) <=
     ( decision-count-for "survival-chance" ) + ( profiler:calls "aid" ) + ( profiler:calls "harm" )
-end
-
-to-report assert-there-not-any-individuals-low-survival-chance-and-alive
-  report min-one-of anima1s with [ survival.chance < 0.95 and is.alive = true ] [ who ]
 end
 
 
