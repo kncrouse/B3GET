@@ -9,7 +9,7 @@ false * e35 bite-capacity 0.01
 false * e45 mutation-rate 0.01
 false * e57 visual-range 0.1
 false * e65 visual-angle 0.1
-false * e76 litter-size 0.01
+false * e75 litter-size 0.01
 false * e86 conception-chance 0.01
 false * e95 day-perception 0.1
 false * e104 night-perception 0.1
@@ -26,7 +26,7 @@ false - e35 bite-capacity -0.01
 false - e45 mutation-rate -0.01
 false - e57 visual-range -0.1
 false - e65 visual-angle -0.1
-false - e76 litter-size -0.01
+false - e75 litter-size -0.01
 false - e86 conception-chance -0.01
 false - e95 day-perception -0.1
 false - e104 night-perception -0.1
@@ -45,7 +45,7 @@ false EGO EQL TRU NNN DAY EQL TRU NNN ECL EQL 35 THN BTC 0.1
 false EGO EQL TRU NNN DAY EQL TRU NNN ECL EQL 45 THN MTC 0.1
 false EGO EQL TRU NNN DAY EQL TRU NNN ECL EQL 57 THN VSR 0.1
 false EGO EQL TRU NNN DAY EQL TRU NNN ECL EQL 65 THN VSA 0.1
-false EGO EQL TRU NNN DAY EQL TRU NNN ECL EQL 76 THN LTS 0.1
+false EGO EQL TRU NNN DAY EQL TRU NNN ECL EQL 75 THN LTS 0.1
 false EGO EQL TRU NNN DAY EQL TRU NNN ECL EQL 86 THN CNC 0.1
 false EGO EQL TRU NNN DAY EQL TRU NNN ECL EQL 95 THN DPR 0.1
 false EGO EQL TRU NNN DAY EQL TRU NNN ECL EQL 104 THN NPR 0.1
@@ -62,7 +62,7 @@ false EGO EQL TRU NNN NGT EQL TRU NNN ECL EQL 35 THN BTC -0.1
 false EGO EQL TRU NNN NGT EQL TRU NNN ECL EQL 45 THN MTC -0.1
 false EGO EQL TRU NNN NGT EQL TRU NNN ECL EQL 57 THN VSR -0.1
 false EGO EQL TRU NNN NGT EQL TRU NNN ECL EQL 65 THN VSA -0.1
-false EGO EQL TRU NNN NGT EQL TRU NNN ECL EQL 76 THN LTS -0.1
+false EGO EQL TRU NNN NGT EQL TRU NNN ECL EQL 75 THN LTS -0.1
 false EGO EQL TRU NNN NGT EQL TRU NNN ECL EQL 86 THN CNC -0.1
 false EGO EQL TRU NNN NGT EQL TRU NNN ECL EQL 95 THN DPR -0.1
 false EGO EQL TRU NNN NGT EQL TRU NNN ECL EQL 104 THN NPR -0.1
