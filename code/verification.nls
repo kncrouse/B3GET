@@ -3241,7 +3241,8 @@ end
 ; ---------------------------------------------------------------------------------------------------------
 
 to-report assert-individuals-hidden-not-seen-by-others
-  report min-one-of anima1z with [ life.history != "gestatee" and hidden? and member? self ( reduce sentence [my.environment] of other anima1z ) ] [ who ]
+  ; A carrier and the animal it carries always know each other, by design, so that pair is not counted.
+  report min-one-of anima1z with [ life.history != "gestatee" and hidden? and member? self ( reduce sentence [my.environment] of other anima1z with [ not member? myself carried.items and not member? self [carried.items] of myself ] ) ] [ who ]
 end
 
 to-report assert-gestatees-that-changed-their-hidden-flag
