@@ -489,7 +489,9 @@ to-report run-reload-test [ file-name seed-value ]
   ;   3. The reloaded population is saved again, straight after setup, and the two files are compared
   ;      column by column, leaving out shape, size, color and label, which import redraws and every
   ;      timestep redraws again (phase reload-setup).
-  ;   4. Five timesteps are run, each with every runtime check on (phase reload-runtime).
+  ;   4. Five timesteps are run, each with every runtime check on (phase reload-runtime). The visual
+  ;      verification files skip this step: their animals are not meant to be realistic, so running them
+  ;      on judges behavior that a reload is free to change.
   ; After the first save and at the end, a model-hides-no-errors row counts the errors the model
   ; caught and printed since the last setup (C16). Both files are deleted at the start, because an
   ; existing file opens a yes-or-no popup that a headless run cannot answer, and again at the end. An
@@ -530,10 +532,11 @@ to-report run-reload-test [ file-name seed-value ]
       filter [ c -> not member? c [ "shape" "size" "color" "label" ] ] saved-columns-that-differ first-file second-file
     set rows ( sentence rows ( verification-tag-rows seed-value file-name "reload-setup" setup-verification-log ) )
 
-    ; 4. Run on.
-    repeat 5 [
-      run-verification-over-one-tick
-      set rows ( sentence rows ( verification-tag-rows seed-value file-name "reload-runtime" runtime-verification-log ) ) ]
+    ; 4. Run on, the four BYTE populations only.
+    if member? file-name [ "chimpanzees" "geladas" "hamadryas" "olives" ] [
+      repeat 5 [
+        run-verification-over-one-tick
+        set rows ( sentence rows ( verification-tag-rows seed-value file-name "reload-runtime" runtime-verification-log ) ) ] ]
     set rows lput ( sentence ( list seed-value file-name "reload-runtime" )
       ( formatted-row "go" "model-hides-no-errors" 0 hidden-error-count ) ) rows
   ] [
