@@ -69,3 +69,40 @@ to-report female-longevity-minimum report ifelse-value ( length female-longevity
 to-report female-longevity-mean report ifelse-value ( length female-longevity-list < 1 ) [ "NA" ] [ mean female-longevity-list ] end 
 to-report female-longevity-variance report ifelse-value ( length female-longevity-list < 2 ) [ "NA" ] [ variance female-longevity-list ] end 
 to-report female-longevity-standard-deviation report ifelse-value ( length female-longevity-list < 2 ) [ "NA" ] [ standard-deviation female-longevity-list ] end
+
+; =================================================================================================================== ;  
+; DEMOGRAPHY
+; =================================================================================================================== ;  
+
+  ; R0 (net reproductive rate): the average number of daughters a newborn female has over her life, for females
+  ; born from timestep 25,000 to now. Near 1 the population replaces itself; below 1 it shrinks; above 1 it grows.
+  ; Read it late in a run: at a given age it can only count daughters if some of these females have reached that age.
+to-report net-reproductive-rate report net-reproductive-rate-since 25000 end
+
+  ; The same, for females born from START-TICK to now. This is the life-table sum of lx times mx: at each age, the
+  ; share of females that survive to that age (lx) times the daughters born per female alive at that age (mx). A
+  ; female still alive counts only for the ages she has reached. If every female has died, this is the plain
+  ; average number of daughters per female. Daughters count if they were born, even if they died soon after.
+to-report net-reproductive-rate-since [ start-tick ]
+  let total-daughters 0
+  with-local-randomness [                                      ; listing animals draws random numbers; keep the run unchanged
+    let newborn-females anima1s with [ biological.sex = "female" and born.in.simulation and ticks.at.birth > 0 and ticks.at.birth >= start-tick ]
+    let daughters anima1s with [ biological.sex = "female" and born.in.simulation and ticks.at.birth > 0 and member? my.mother newborn-females ]
+
+    ; one entry for each event, [ female's age, event ]: 0 = she had a daughter, 1 = she died, 2 = she is alive at this age now
+    let events sentence
+      [ ( list ( ticks.at.birth - [ ticks.at.birth ] of my.mother ) 0 ) ] of daughters
+      [ ifelse-value ( is.alive ) [ ( list ( ticks - ticks.at.birth ) 2 ) ] [ ( list ( ticks.at.death - ticks.at.birth ) 1 ) ] ] of newborn-females
+    set events sort-by [ [ a b ] -> first a < first b or ( first a = first b and last a < last b ) ] events
+
+    let females-at-this-age count newborn-females              ; females followed to this age
+    let share-surviving 1                                      ; lx
+    foreach events [ event ->
+      ifelse ( last event = 0 )
+      [ set total-daughters total-daughters + share-surviving / females-at-this-age ]
+      [ if ( last event = 1 ) [ set share-surviving share-surviving * ( 1 - 1 / females-at-this-age ) ]
+        set females-at-this-age females-at-this-age - 1 ] ]
+    if ( not any? newborn-females ) [ set total-daughters "NA" ]
+  ]
+  report total-daughters
+end
