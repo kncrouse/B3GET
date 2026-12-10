@@ -3636,7 +3636,10 @@ to-report assert-all-mothers-infants-lactating
 end
 
 to-report assert-individuals-not-lactating-not-check-weaning
-  report min-one-of anima1z with [ fertility.status != "lactating" and my-actions-include "check-weaning" ] [ who ]
+  ; A female who weaned her offspring this timestep is skipped: she was lactating when she checked weaning,
+  ; and weaning made her cycling before this check runs.
+  report min-one-of anima1z with [ fertility.status != "lactating" and my-actions-include "check-weaning"
+    and not my-actions-include "weaned-offspring" ] [ who ]
 end
 
 to-report assert-infants-not-check-weaning
