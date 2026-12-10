@@ -2132,7 +2132,8 @@ to run-runtime-verification-main
   add-to-runtime-log  "red-signal"              "all-individuals-red-chance-between-zero-and-one"           nobody    (assert-all-individuals-red-chance-between-zero-and-one)
   add-to-runtime-log  "red-signal"              "red-signal-flag-matches-the-branch-it-took"                nobody    (assert-flag-matches-its-last-action "red-signal-on" "red-signal-off")
   add-to-runtime-log  "red-signal"              "every-call-recorded-one-of-its-two-outcomes"               nobody    (assert-outcome-missing-after "red-signal" "red-signal-on" "red-signal-off")
-  add-to-runtime-log  "red-signal"              "signal-timers-never-exceed-an-animals-age"                 nobody    (assert-animals-whose-signal-timers-exceed-their-age)
+  ; Retired: "signal-timers-never-exceed-an-animals-age". It checked the eight red-signal counters, which were
+  ; removed along with the 64 help and attack counters (V140-099).
 
   ; ---------- BLUE-SIGNAL ----------
   add-to-runtime-log  "blue-signal"             "call-count-within-decisions"                               true      (assert-call-count-within-decisions "blue-signal")
@@ -3511,15 +3512,6 @@ end
 
 to-report assert-all-individuals-red-chance-between-zero-and-one
   report min-one-of anima1z with [ red.chance < 0 or red.chance > 1 ] [ who ]
-end
-
-to-report assert-animals-whose-signal-timers-exceed-their-age
-  ; animals-update adds exactly one timestep to exactly one of these eight counters per tick, so
-  ; together they can never outrun the animal's age.
-  report min-one-of anima1z with [ ( timesteps.cycling.with.red.signal + timesteps.cycling.without.red.signal +
-    timesteps.pregnant.with.red.signal + timesteps.pregnant.without.red.signal +
-    timesteps.lactating.with.red.signal + timesteps.lactating.without.red.signal +
-    timesteps.noncycling.with.red.signal + timesteps.noncycling.without.red.signal ) > age.in.ticks ] [ who ]
 end
 
 

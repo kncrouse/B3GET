@@ -450,63 +450,8 @@ to protopan-BYTE-extraction
     set path-to-experiment "../results/ProtoPan/"
 
     ask anima1s with [ is.alive = false and generation.number > ( max [generation.number] of anima1s - 3 ) and life.history = "adult" ] [
-      fill-in-blank-data
       individual-summary
     ]
-    
-  ]
-  
-end
-
-to fill-in-blank-data
-  
-  let target self
-  
-  foreach attack.from.history [ i ->
-    
-    let ego one-of anima1s with [ my.identity = i ]
-    
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of ego = "male" and [group.identity] of ego = [group.identity] of target ) [
-      set from.ingroup.male.attack.count from.ingroup.male.attack.count + 1 ]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of ego = "male" and [group.identity] of ego != [group.identity] of target ) [
-      set from.nongroup.male.attack.count from.nongroup.male.attack.count + 1 ]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of ego = "female" and [group.identity] of ego = [group.identity] of target ) [
-      set from.ingroup.female.attack.count from.ingroup.female.attack.count + 1 ]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of ego = "female" and [group.identity] of ego != [group.identity] of target ) [
-      set from.nongroup.female.attack.count from.nongroup.female.attack.count + 1 ]
-    
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of target = "male" and [group.identity] of ego = [group.identity] of target ) [
-      ask target [ set to.ingroup.male.attack.count to.ingroup.male.attack.count + 1 ]]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of target = "male" and [group.identity] of ego != [group.identity] of target ) [
-      ask target [ set to.nongroup.male.attack.count to.nongroup.male.attack.count + 1]]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of target = "female" and [group.identity] of ego = [group.identity] of target ) [
-      ask target [ set to.ingroup.female.attack.count to.ingroup.female.attack.count + 1 ]]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of target = "female" and [group.identity] of ego != [group.identity] of target ) [
-      ask target [ set to.nongroup.female.attack.count to.nongroup.female.attack.count + 1]]
-    
-  ]
-  
-  foreach help.from.history [ j ->
-    
-    let ego one-of anima1s with [ my.identity = j ]
-    
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of ego = "male" and [group.identity] of ego = [group.identity] of target ) [
-      set from.ingroup.male.help.count from.ingroup.male.help.count + 1 ]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of ego = "male" and [group.identity] of ego != [group.identity] of target ) [
-      set from.nongroup.male.help.count from.nongroup.male.help.count + 1 ]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of ego = "female" and [group.identity] of ego = [group.identity] of target ) [
-      set from.ingroup.female.help.count from.ingroup.female.help.count + 1 ]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of ego = "female" and [group.identity] of ego != [group.identity] of target ) [
-      set from.nongroup.female.help.count from.nongroup.female.help.count + 1 ]
-    
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of target = "male" and [group.identity] of ego = [group.identity] of target ) [
-      ask target [ set to.ingroup.male.help.count to.ingroup.male.help.count + 1 ]]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of target = "male" and [group.identity] of ego != [group.identity] of target ) [
-      ask target [ set to.nongroup.male.help.count to.nongroup.male.help.count + 1 ]]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of target = "female" and [group.identity] of ego = [group.identity] of target ) [
-      ask target [ set to.ingroup.female.help.count to.ingroup.female.help.count + 1 ]]
-    if ( [life.history] of ego = "adult" and [life.history] of target = "adult" and [biological.sex] of target = "female" and [group.identity] of ego != [group.identity] of target ) [
-      ask target [ set to.nongroup.female.help.count to.nongroup.female.help.count + 1 ]]
     
   ]
   
