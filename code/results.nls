@@ -1005,10 +1005,10 @@ to simulation-summary ; observer subroutine
       "gestation-length-minimum"
       "gestation-length-mean"
       "gestation-length-variance"
-      "lactation-length-maximum"
-      "lactation-length-minimum"
-      "lactation-length-mean"
-      "lactation-length-variance"
+      "weaning-length-maximum"
+      "weaning-length-minimum"
+      "weaning-length-mean"
+      "weaning-length-variance"
       "juvenile-length-maximum"
       "juvenile-length-minimum"
       "juvenile-length-mean"
@@ -1021,14 +1021,14 @@ to simulation-summary ; observer subroutine
       "female-age-at-first-reproduction-minimum"
       "female-age-at-first-reproduction-mean"
       "female-age-at-first-reproduction-variance"
-      "male-adult-longevity-maximum"
-      "male-adult-longevity-minimum"
-      "male-adult-longevity-mean"
-      "male-adult-longevity-variance"
-      "female-adult-longevity-maximum"
-      "female-adult-longevity-minimum"
-      "female-adult-longevity-mean"
-      "female-adult-longevity-variance"
+      "male-longevity-maximum"
+      "male-longevity-minimum"
+      "male-longevity-mean"
+      "male-longevity-variance"
+      "female-longevity-maximum"
+      "female-longevity-minimum"
+      "female-longevity-mean"
+      "female-longevity-variance"
       
       ; adult attributes
       "male-adult-hidden-chance-maximum"
@@ -1514,10 +1514,10 @@ to simulation-summary ; observer subroutine
     gestation-length-minimum
     gestation-length-mean
     gestation-length-variance
-    lactation-length-maximum
-    lactation-length-minimum
-    lactation-length-mean
-    lactation-length-variance
+    weaning-length-maximum
+    weaning-length-minimum
+    weaning-length-mean
+    weaning-length-variance
     juvenile-length-maximum
     juvenile-length-minimum
     juvenile-length-mean
@@ -1530,14 +1530,14 @@ to simulation-summary ; observer subroutine
     female-age-at-first-reproduction-minimum
     female-age-at-first-reproduction-mean
     female-age-at-first-reproduction-variance
-    male-adult-longevity-maximum
-    male-adult-longevity-minimum
-    male-adult-longevity-mean
-    male-adult-longevity-variance
-    female-adult-longevity-maximum
-    female-adult-longevity-minimum
-    female-adult-longevity-mean
-    female-adult-longevity-variance
+    male-longevity-maximum
+    male-longevity-minimum
+    male-longevity-mean
+    male-longevity-variance
+    female-longevity-maximum
+    female-longevity-minimum
+    female-longevity-mean
+    female-longevity-variance
     
     ; adult attributes
     male-adult-hidden-chance-maximum
@@ -3291,18 +3291,6 @@ to-report population-size-mean report ifelse-value ( length population-size-reco
 to-report population-size-variance report ifelse-value ( length population-size-record < 2 ) [ "NA" ] [ variance population-size-record ] end 
   
   ; life history
-to-report gestation-length-list report [ ticks.at.birth - ticks.at.conception ] of decayed-agents with [ ticks.at.birth != 0 and ticks.at.conception != 0 ] end
-to-report gestation-length-maximum report ifelse-value ( length gestation-length-list < 1 ) [ "NA" ] [ max gestation-length-list ] end
-to-report gestation-length-minimum report ifelse-value ( length gestation-length-list < 1 ) [ "NA" ] [ min gestation-length-list ]  end
-to-report gestation-length-mean report ifelse-value ( length gestation-length-list < 1 ) [ "NA" ] [ mean gestation-length-list ] end
-to-report gestation-length-variance report ifelse-value ( length gestation-length-list < 2 ) [ "NA" ] [ variance gestation-length-list ] end
-  
-to-report lactation-length-list report [ ticks.at.weaning - ticks.at.birth ] of decayed-agents with [ ticks.at.weaning != 0 and ticks.at.birth != 0 ] end
-to-report lactation-length-maximum report ifelse-value ( length lactation-length-list < 1 ) [ "NA" ] [ max lactation-length-list ] end
-to-report lactation-length-minimum report ifelse-value ( length lactation-length-list < 1 ) [ "NA" ] [ min lactation-length-list ] end
-to-report lactation-length-mean report ifelse-value ( length lactation-length-list < 1 ) [ "NA" ] [ mean lactation-length-list ] end
-to-report lactation-length-variance report ifelse-value ( length lactation-length-list < 2 ) [ "NA" ] [ variance lactation-length-list ] end
-  
 to-report juvenile-length-list report [ ticks.at.sexual.maturity - ticks.at.weaning ] of decayed-agents with [ ticks.at.sexual.maturity != 0 and ticks.at.weaning != 0 ] end
 to-report juvenile-length-maximum report ifelse-value ( length juvenile-length-list < 1 ) [ "NA" ] [ max juvenile-length-list ] end
 to-report juvenile-length-minimum report ifelse-value ( length juvenile-length-list < 1 ) [ "NA" ] [ min juvenile-length-list ] end
@@ -3320,18 +3308,6 @@ to-report female-age-at-first-reproduction-maximum report ifelse-value ( length 
 to-report female-age-at-first-reproduction-minimum report ifelse-value ( length female-age-at-first-reproduction-list < 1 ) [ "NA" ] [ min female-age-at-first-reproduction-list ] end
 to-report female-age-at-first-reproduction-mean report ifelse-value ( length female-age-at-first-reproduction-list < 1 ) [ "NA" ] [ mean female-age-at-first-reproduction-list ] end 
 to-report female-age-at-first-reproduction-variance report ifelse-value ( length female-age-at-first-reproduction-list < 2 ) [ "NA" ] [ variance female-age-at-first-reproduction-list ] end
-  
-to-report male-adult-longevity-list report [ ticks.at.death - ticks.at.conception ] of decayed-agents with [ biological.sex = "male" and ticks.at.death != 0 and ticks.at.conception != 0 ] end
-to-report male-adult-longevity-maximum report ifelse-value ( length male-adult-longevity-list < 1 ) [ "NA" ] [ max male-adult-longevity-list ] end 
-to-report male-adult-longevity-minimum report ifelse-value ( length male-adult-longevity-list < 1 ) [ "NA" ] [ min male-adult-longevity-list ] end 
-to-report male-adult-longevity-mean report ifelse-value ( length male-adult-longevity-list < 1 ) [ "NA" ] [ mean male-adult-longevity-list ] end 
-to-report male-adult-longevity-variance report ifelse-value ( length male-adult-longevity-list < 2 ) [ "NA" ] [ variance male-adult-longevity-list ] end
-  
-to-report female-adult-longevity-list report [ ticks.at.death - ticks.at.conception ] of decayed-agents with [ biological.sex = "female" and ticks.at.death != 0 and ticks.at.conception != 0 ] end
-to-report female-adult-longevity-maximum report ifelse-value ( length female-adult-longevity-list < 1 ) [ "NA" ] [ max female-adult-longevity-list ] end 
-to-report female-adult-longevity-minimum report ifelse-value ( length female-adult-longevity-list < 1 ) [ "NA" ] [ min female-adult-longevity-list ] end 
-to-report female-adult-longevity-mean report ifelse-value ( length female-adult-longevity-list < 1 ) [ "NA" ] [ mean female-adult-longevity-list ] end 
-to-report female-adult-longevity-variance report ifelse-value ( length female-adult-longevity-list < 2 ) [ "NA" ] [ variance female-adult-longevity-list ] end 
   
   ; adult attributes
 to-report male-adult-hidden-chance-list report [ adult.hidden.chance ] of decayed-agents with [ biological.sex = "male" and adult.hidden.chance != 0 ] end

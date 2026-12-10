@@ -1,0 +1,71 @@
+; =================================================================================================================== ;
+; © 2026 Regents of the University of Minnesota. All rights reserved.
+;
+; This program is shared under the terms and conditions of the GNU General Public License 2.0, License.
+; Further details about the GNU GPL 2.0 license are available in the license.txt file.
+; =================================================================================================================== ;
+
+; =================================================================================================================== ;  
+;
+;  8888ba.88ba   88888888b  .d888888  .d88888b  dP     dP  888888ba   88888888b 8888ba.88ba   88888888b 888888ba  d888888P .d88888b
+;  88  `8b  `8b  88        d8'    88  88.    "' 88     88  88    `8b  88        88  `8b  `8b  88        88    `8b    88    88.    "'
+;  88   88   88 a88aaaa    88aaaaa88a `Y88888b. 88     88 a88aaaa8P' a88aaaa    88   88   88 a88aaaa    88     88    88    `Y88888b.
+;  88   88   88  88        88     88        `8b 88     88  88   `8b.  88        88   88   88  88        88     88    88          `8b
+;  88   88   88  88        88     88  d8'   .8P Y8.   .8P  88     88  88        88   88   88  88        88     88    88    d8'   .8P
+;  dP   dP   dP  88888888P 88     88   Y88888P  `Y88888P'  dP     dP  88888888P dP   dP   dP  88888888P dP     dP    dP     Y88888P
+;
+; This B3GET extension contains the measurements used to calibrate B3GET against observed animal
+; populations (for example, the quantum calibration in the Quantum Chimp project). Each measurement
+; is a reporter that the RESULTS extension calls when it writes simulation results. Measurements are
+; grouped by the kind of behavior they describe.
+;
+; =================================================================================================================== ;  
+
+; =================================================================================================================== ;  
+; LIFE HISTORY
+; =================================================================================================================== ;  
+
+  ; gestation length: timesteps from conception to birth
+to-report gestation-length-list report [ ticks.at.birth - ticks.at.conception ] of decayed-agents with [ ticks.at.birth != 0 and ticks.at.conception != 0 ] end
+to-report gestation-length-maximum report ifelse-value ( length gestation-length-list < 1 ) [ "NA" ] [ max gestation-length-list ] end
+to-report gestation-length-minimum report ifelse-value ( length gestation-length-list < 1 ) [ "NA" ] [ min gestation-length-list ]  end
+to-report gestation-length-mean report ifelse-value ( length gestation-length-list < 1 ) [ "NA" ] [ mean gestation-length-list ] end
+to-report gestation-length-variance report ifelse-value ( length gestation-length-list < 2 ) [ "NA" ] [ variance gestation-length-list ] end
+to-report gestation-length-standard-deviation report ifelse-value ( length gestation-length-list < 2 ) [ "NA" ] [ standard-deviation gestation-length-list ] end
+  
+  ; weaning length: timesteps from birth to weaning, for all offspring and for male and female offspring
+to-report weaning-length-list report [ ticks.at.weaning - ticks.at.birth ] of decayed-agents with [ ticks.at.weaning != 0 and ticks.at.birth != 0 ] end
+to-report weaning-length-maximum report ifelse-value ( length weaning-length-list < 1 ) [ "NA" ] [ max weaning-length-list ] end
+to-report weaning-length-minimum report ifelse-value ( length weaning-length-list < 1 ) [ "NA" ] [ min weaning-length-list ] end
+to-report weaning-length-mean report ifelse-value ( length weaning-length-list < 1 ) [ "NA" ] [ mean weaning-length-list ] end
+to-report weaning-length-variance report ifelse-value ( length weaning-length-list < 2 ) [ "NA" ] [ variance weaning-length-list ] end
+to-report weaning-length-standard-deviation report ifelse-value ( length weaning-length-list < 2 ) [ "NA" ] [ standard-deviation weaning-length-list ] end
+  
+to-report male-weaning-length-list report [ ticks.at.weaning - ticks.at.birth ] of decayed-agents with [ biological.sex = "male" and ticks.at.weaning != 0 and ticks.at.birth != 0 ] end
+to-report male-weaning-length-maximum report ifelse-value ( length male-weaning-length-list < 1 ) [ "NA" ] [ max male-weaning-length-list ] end
+to-report male-weaning-length-minimum report ifelse-value ( length male-weaning-length-list < 1 ) [ "NA" ] [ min male-weaning-length-list ] end
+to-report male-weaning-length-mean report ifelse-value ( length male-weaning-length-list < 1 ) [ "NA" ] [ mean male-weaning-length-list ] end
+to-report male-weaning-length-variance report ifelse-value ( length male-weaning-length-list < 2 ) [ "NA" ] [ variance male-weaning-length-list ] end
+to-report male-weaning-length-standard-deviation report ifelse-value ( length male-weaning-length-list < 2 ) [ "NA" ] [ standard-deviation male-weaning-length-list ] end
+  
+to-report female-weaning-length-list report [ ticks.at.weaning - ticks.at.birth ] of decayed-agents with [ biological.sex = "female" and ticks.at.weaning != 0 and ticks.at.birth != 0 ] end
+to-report female-weaning-length-maximum report ifelse-value ( length female-weaning-length-list < 1 ) [ "NA" ] [ max female-weaning-length-list ] end
+to-report female-weaning-length-minimum report ifelse-value ( length female-weaning-length-list < 1 ) [ "NA" ] [ min female-weaning-length-list ] end
+to-report female-weaning-length-mean report ifelse-value ( length female-weaning-length-list < 1 ) [ "NA" ] [ mean female-weaning-length-list ] end
+to-report female-weaning-length-variance report ifelse-value ( length female-weaning-length-list < 2 ) [ "NA" ] [ variance female-weaning-length-list ] end
+to-report female-weaning-length-standard-deviation report ifelse-value ( length female-weaning-length-list < 2 ) [ "NA" ] [ standard-deviation female-weaning-length-list ] end
+  
+  ; longevity: timesteps from birth to death, for animals born during the simulation that have died
+to-report male-longevity-list report [ ticks.at.death - ticks.at.birth ] of anima1s with [ biological.sex = "male" and ticks.at.birth > 0 and ticks.at.death > 0 ] end
+to-report male-longevity-maximum report ifelse-value ( length male-longevity-list < 1 ) [ "NA" ] [ max male-longevity-list ] end 
+to-report male-longevity-minimum report ifelse-value ( length male-longevity-list < 1 ) [ "NA" ] [ min male-longevity-list ] end 
+to-report male-longevity-mean report ifelse-value ( length male-longevity-list < 1 ) [ "NA" ] [ mean male-longevity-list ] end 
+to-report male-longevity-variance report ifelse-value ( length male-longevity-list < 2 ) [ "NA" ] [ variance male-longevity-list ] end
+to-report male-longevity-standard-deviation report ifelse-value ( length male-longevity-list < 2 ) [ "NA" ] [ standard-deviation male-longevity-list ] end
+  
+to-report female-longevity-list report [ ticks.at.death - ticks.at.birth ] of anima1s with [ biological.sex = "female" and ticks.at.birth > 0 and ticks.at.death > 0 ] end
+to-report female-longevity-maximum report ifelse-value ( length female-longevity-list < 1 ) [ "NA" ] [ max female-longevity-list ] end 
+to-report female-longevity-minimum report ifelse-value ( length female-longevity-list < 1 ) [ "NA" ] [ min female-longevity-list ] end 
+to-report female-longevity-mean report ifelse-value ( length female-longevity-list < 1 ) [ "NA" ] [ mean female-longevity-list ] end 
+to-report female-longevity-variance report ifelse-value ( length female-longevity-list < 2 ) [ "NA" ] [ variance female-longevity-list ] end 
+to-report female-longevity-standard-deviation report ifelse-value ( length female-longevity-list < 2 ) [ "NA" ] [ standard-deviation female-longevity-list ] end
