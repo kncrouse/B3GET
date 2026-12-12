@@ -43,8 +43,6 @@
 ;    - Interactions. Actions that occur between two anima1s.
 ;    - Initialization. Subroutines for creating a new anima1.
 ;
-; * ANALYSIS. Work in progress and user analysis subroutines.
-;
 ; * DATA. Handles importing data and saving new dat for later import.
 ;    - Populations. Import and export population information.
 ;    - Genotypes. Import and export genotype information.
@@ -79,7 +77,6 @@ extensions [ csv profiler table time ]
 
 __includes [ ; For more information on local extensions, see the corresponding files.
 
-  "analysis.nls"
   "data.nls"
   "gat3s.nls"
   "interface.nls"
@@ -3961,7 +3958,6 @@ B3GET should come with the following file and [folder] structure:
 --- [code]
 ------ B3GET.nlogo
 ------ [ extensions ]
---------- analysis.nls
 --------- data.nls
 --------- gat3s.nls
 --------- interface.nls
