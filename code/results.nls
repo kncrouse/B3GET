@@ -773,7 +773,7 @@ to simulation-summary ; observer subroutine
       
       "individuals-within-territory"
       "individuals-outside-territory"
-      "precent-individuals-within-territory"
+      "percent-individuals-within-territory"
       
       ; emergent properties of plants
       "plant-abundance-maximum" 
@@ -1281,7 +1281,7 @@ to simulation-summary ; observer subroutine
     
     individuals-within-territory
     individuals-outside-territory
-    precent-individuals-within-territory
+    percent-individuals-within-territory
     
     ; emergent properties of plants
     plant-abundance-maximum 
@@ -3056,7 +3056,7 @@ to-report adult-females-percent-multiple-mates report ( adult-females-multiple-m
   
 to-report individuals-within-territory report count living-agents with [ group.identity = pgroup.identity ] end
 to-report individuals-outside-territory report count living-agents with [ group.identity != pgroup.identity ] end
-to-report precent-individuals-within-territory report individuals-within-territory / ( individuals-within-territory + individuals-outside-territory + 0.0000000001 ) end
+to-report percent-individuals-within-territory report individuals-within-territory / ( individuals-within-territory + individuals-outside-territory + 0.0000000001 ) end
 
 ; emergent plant properties
 to-report plant-abundance-maximum report ifelse-value ( length plant-abundance-record > 0 ) [ max plant-abundance-record ] [ "NA" ] end
