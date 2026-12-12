@@ -348,6 +348,13 @@ to record-verification
   reset-runtime-verification-log
   run-runtime-verification
 
+  foreach runtime-verification-log [ row ->                            ; Add this timestep's verdicts to the
+    let verdict item 6 row                                             ; simulation's running record, which the
+    if ( verdict = "PASS" ) [                                          ; simulation summary counts: a passed check
+      set verification-results lput true verification-results ]        ; as true, a failed check as false.
+    if ( verdict = "FAIL" ) [                                          ; Skipped checks are left out.
+      set verification-results lput false verification-results ]]
+
   append-runtime-verification-log                                      ; long format, one row per check
   append-dynamic-verification-csv                                      ; wide format, v1.2.0 compatible
 
@@ -1225,19 +1232,11 @@ to simulation-summary ; observer subroutine
     number-of-fully-decayed-agents
     
     ; model validation and verification
-    ; TODO revisit when we go over results.nls. These three columns are written BLANK rather
-    ; than removed, so the results file keeps its v1.2.0 column layout. They were fed by the old
-    ; verification tape reporter, which appended every assertion's raw true/false to the
-    ; verification-results global. That global and its three reporters still exist and still
-    ; compile -- nothing feeds them now, so they would report 0 / 0 / "NA", which is worse than
-    ; blank because it reads like a real measurement rather than a missing one.
-    ; The new suite records per-check results to its own CSVs instead.
-    ;verification-true-count
-    ;verification-false-count
-    ;verification-percent-true
-    ""
-    ""
-    ""
+    ; How many in-run checks passed and failed so far in this simulation, counted by
+    ; record-verification. A run without the "verification" helper shows 0, 0 and "NA".
+    verification-true-count
+    verification-false-count
+    verification-percent-true
     
     total-group-size-minimum 
     total-group-size-maximum 
