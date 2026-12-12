@@ -406,7 +406,6 @@ to individual-summary
       "world-width" 
       "world-height"
       "output-results?" 
-      "selection-on?" 
       "deterioration-rate"
       "maximum-visual-range"
       "maximum-litter-size"
@@ -549,7 +548,6 @@ to individual-summary
     world-width
     world-height
     output-results?
-    selection-on?
     deterioration-rate
     maximum-visual-range
     maximum-litter-size
@@ -703,7 +701,6 @@ to simulation-summary ; observer subroutine
       "world-width" 
       "world-height"
       "output-results?" 
-      "selection-on?" 
       "deterioration-rate"
       "maximum-visual-range"
       "maximum-litter-size"
@@ -1202,7 +1199,6 @@ to simulation-summary ; observer subroutine
     world-width
     world-height
     output-results?
-    selection-on?
     deterioration-rate
     maximum-visual-range
     maximum-litter-size
@@ -1732,7 +1728,6 @@ to scan-genotype ; agent subroutine, sta2us only
           "world-width" 
           "world-height"
           "output-results?" 
-          "selection-on?"
           "deterioration-rate"
           "maximum-visual-range"
           "maximum-litter-size"
@@ -1781,7 +1776,6 @@ to scan-genotype ; agent subroutine, sta2us only
         world-width
         world-height
         output-results?
-        selection-on?
         deterioration-rate
         maximum-visual-range
         maximum-litter-size
@@ -1829,7 +1823,6 @@ to scan-individual
       "world-width" 
       "world-height"
       "output-results?" 
-      "selection-on?" 
       "deterioration-rate"
       "maximum-visual-range"
       "maximum-litter-size"
@@ -1967,7 +1960,6 @@ to scan-individual
     world-width
     world-height
     output-results?
-    selection-on?
     deterioration-rate
     maximum-visual-range
     maximum-litter-size
@@ -2129,7 +2121,6 @@ to scan-group [ group-id ]
       "world-width" 
       "world-height"
       "output-results?" 
-      "selection-on?" 
       "deterioration-rate"
       "maximum-visual-range"
       "maximum-litter-size"
@@ -2420,7 +2411,6 @@ to scan-group [ group-id ]
     world-width
     world-height
     output-results?
-    selection-on?
     deterioration-rate
     maximum-visual-range
     maximum-litter-size
@@ -2604,7 +2594,6 @@ to scan-simulation
       "world-width" 
       "world-height"
       "output-results?" 
-      "selection-on?" 
       "deterioration-rate"
       "maximum-visual-range"
       "maximum-litter-size"
@@ -2696,7 +2685,6 @@ to scan-simulation
     world-width
     world-height
     output-results?
-    selection-on?
     deterioration-rate
     maximum-visual-range
     maximum-litter-size
@@ -2820,7 +2808,6 @@ to record-actions ; agent subroutine
       "world-width" 
       "world-height"
       "output-results?" 
-      "selection-on?"
       "deterioration-rate"
       "maximum-visual-range"
       "maximum-litter-size"
@@ -2847,7 +2834,6 @@ to record-actions ; agent subroutine
       world-width
       world-height
       output-results?
-      selection-on?
       deterioration-rate
       maximum-visual-range
       maximum-litter-size

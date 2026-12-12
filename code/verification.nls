@@ -1916,7 +1916,6 @@ to run-runtime-verification-main
   add-to-runtime-log  "go"                      "global-update-runs-once-per-timestep"                       true      (assert-call-count-equals "global-update" 1)
   add-to-runtime-log  "go"                      "plants-update-runs-once-per-timestep"                      true      (assert-call-count-equals "plants-update" 1)
   add-to-runtime-log  "go"                      "animals-update-runs-once-per-timestep"                     true      (assert-call-count-equals "animals-update" 1)
-  add-to-runtime-log  "go"                      "artificial-selection-runs-once-per-timestep"               true      (assert-call-count-equals "artificial-selection" 1)
   add-to-runtime-log  "go"                      "output-results-runs-once-per-timestep"                     true      (assert-call-count-equals "output-results" 1)
   add-to-runtime-log  "go"                      "display-simulation-status-runs-once-per-timestep"          true      (assert-call-count-equals "display-simulation-status" 1)
   add-to-runtime-log  "go"                      "make-decisions-ran-for-every-animal-that-was-alive"        true      (assert-calls-to-make-decisions-cover-the-living)
@@ -2433,7 +2432,7 @@ end
 
 to-report assert-call-count-equals [ subroutine-name expected-calls ]
   ; True when a subroutine ran exactly as many times as the model's own structure requires. `go`
-  ; calls global-update, plants-update, animals-update, artificial-selection, output-results and
+  ; calls global-update, plants-update, animals-update, output-results and
   ; display-simulation-status once each, unconditionally, every timestep -- so any count but one
   ; means the pipeline itself changed shape.
   if not profiler-window-is-valid? [ report "skipped" ]
