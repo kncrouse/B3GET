@@ -720,6 +720,8 @@ to-report read-genotype-file [ file-to-open ]
   let first-chromosome? true
   while [ not file-at-end? ] [
     let this-line file-read-line
+    if ( is-anima1? subject ) [ print this-line ]               ; While an animal is inspected, print the file one line
+                                                                ; (one allele) at a time, blank lines included (N65)
     let row (csv:from-row this-line " ")
 
     ifelse ( row = [""] )
@@ -816,8 +818,6 @@ to-report filter-allele [ row ]
   let filtered-allele []                                    ; Make a new allele that is empty
 
   foreach row [ itm ->                                      ; For each codon in the allele...
-
-    if ( is-anima1? subject ) [ print itm ]
 
     let codon-exists codon-in-lexicon itm                         ; ...Check if the codon exists in the current genotype reader lexicon
 
