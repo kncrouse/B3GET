@@ -537,7 +537,7 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;   
 ; RESTORE ALL PARAMETERS TO THEIR DEFAULT VALUES
 ;
-; Reset all parameters to settings defined by "parameter" agents or to default settings if no agents exist.
+; Reset the interface settings to their default values.
 ; ------------------------------------------------------------------------------------------------------------------- ;   
 
 to default-settings
@@ -553,7 +553,6 @@ to default-settings
   set population "population"                 ; Reset to default population and genotype files.
   set genotype "genotype"
 
-  helper-parameters                           ; Reset parameters based on helper settings.
   clear-plot                                  ; Clear any currently displayed plot.
   
   update-metafile                             ; Note in simulation log that the parameters

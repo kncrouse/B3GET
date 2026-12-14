@@ -90,8 +90,8 @@
 ;     format yet -- that's the empirical-data-import / calibration pipeline Kristy is building.
 ;     run-full-verification-suite below has a TODO marking where this plugs in later.
 ;   - use-profiler / profiler:stop in end-verification: B3GET doesn't have a use-profiler
-;     toggle -- profiler start/stop is currently managed elsewhere, by the "helper" mechanism
-;     tied to verification-rate (see results.nls). Calling profiler:stop here could stop a
+;     toggle -- profiler start/stop is currently managed elsewhere, by output-results
+;     when verification-rate is above 0 (see results.nls). Calling profiler:stop here could stop a
 ;     profiling session that mechanism still expects to be running, so it's left out with a
 ;     comment rather than guessed at.
 ;   - add-runtime-profiler-log's benchmark-ms-per-call call list: GenoScope hardcodes a
@@ -115,7 +115,7 @@
 ; A SKIP means "not measured" -- never "passed".
 ;
 ; To measure them, use run-and-print-verification-over-one-tick, which opens a proper window.
-; See the CAVEAT on run-verification-over-one-tick about results.nls's helper loop competing
+; See the CAVEAT on run-verification-over-one-tick about results.nls's output-results competing
 ; for control of the profiler.
 ;
 ; A NOTE ON RUNNING THESE CHECKS: run-setup-verification, run-system-setup-verification and
@@ -128,7 +128,7 @@
 ; which itself calls `random`, so running the unit tests during a simulation you care about
 ; reproducing exactly will consume random-number draws and can change what happens next. Run
 ; the unit tests before or after a simulation, not in the middle of one. (This is unrelated to
-; the "helper" turtle RNG question tracked in B3GET-quantum-chimp issue #2.)
+; the "helper" turtle RNG question tracked in B3GET-quantum-chimp issue #2; the helpers are gone, N86.)
 ;
 ; HOW TO RUN THIS SUITE -- each of these is a one-call entry point you can type into the
 ; Command Center or wire to a button:
@@ -379,8 +379,8 @@ to run-save-and-reload-test [ seed-value ]
   ; Saves a population and a genotype and loads them back: data.nls's save-population,
   ; import-population, save-genotype and import-genotype, which nothing else in the suite runs.
   ;
-  ; HOW. supply-and-demand names mothers, so it is set up and run 20 timesteps. It has no helpers,
-  ; so three are made: a number, a word and true. The population is saved, every turtle removed,
+  ; HOW. supply-and-demand names mothers, so it is set up and run 20 timesteps. The population is
+  ; saved, every turtle removed,
   ; and the saved file imported. That population is saved again and the two files are compared
   ; column by column. Import gives every animal a new identity and keeps the saved one as
   ; previous.identity, so animals are matched by that. Last, one animal's genotype is saved and
@@ -392,10 +392,6 @@ to run-save-and-reload-test [ seed-value ]
   setup-test-file ( first filter [ f -> item 0 f = "supply-and-demand" ] verification-test-files ) seed-value
   repeat 20 [ go ]
   reset-setup-verification-log                                 ; setup's clear-all has run, so the log starts here
-
-  create-helpers 1 [ set helper-name "plant-quality" set helper-value 7 set hidden? true ]
-  create-helpers 1 [ set helper-name "model-structure" set helper-value "aspatial" set hidden? true ]
-  create-helpers 1 [ set helper-name "record-individuals" set helper-value true set hidden? true ]
 
   let first-file ( word path-to-experiment "verification-save-test-1.csv" )
   let second-file ( word path-to-experiment "verification-save-test-2.csv" )
@@ -418,7 +414,6 @@ to run-save-and-reload-test [ seed-value ]
     [ [my.identity] of my.mother ] [ nobody ] ] of a ] saved-anima1s
   let carried-expected map [ a -> [ map [ c -> [my.identity] of c ]
     filter [ c -> is-anima1? c and member? c saved-anima1s ] carried.items ] of a ] saved-anima1s
-  let helpers-before map [ h -> [ ( list helper-name helper-value ) ] of h ] sort helpers
 
   ; Save. The running simulation keeps its mother links (D9, fixed in V140-030).
   set population "verification-save-test-1"
@@ -450,8 +445,6 @@ to run-save-and-reload-test [ seed-value ]
     ] ] )
   add-to-setup-log "import-population" "reload-keeps-every-mother" 0 mother-mismatches
   add-to-setup-log "import-population" "reload-keeps-every-carried-animal" 0 carried-mismatches
-  add-to-setup-log "import-population" "reload-keeps-every-helper" helpers-before
-    map [ h -> [ ( list helper-name helper-value ) ] of h ] sort helpers
   add-to-setup-log "import-population" "reload-leaves-no-number-in-carried-items" 0
     count anima1s with [ not empty? filter [ x -> not is-anima1? x ] carried.items ]
 
@@ -561,37 +554,24 @@ to-report saved-columns-that-differ [ file-a file-b ]
   let header first rows-a
   let id-column position "my.identity" header
   let previous-column position "previous.identity" header
-  let breed-column position "breed" header
 
   let animal-rows-b table:make
   let identity-in-a table:make                                 ; FILE-B identity -> FILE-A identity
-  let helper-rows-b []
   foreach but-first rows-b [ r ->
-    ifelse ( item breed-column r = "helpers" )
-    [ set helper-rows-b lput r helper-rows-b ]
-    [ table:put animal-rows-b item previous-column r r
-      table:put identity-in-a item id-column r item previous-column r ] ]
+    table:put animal-rows-b item previous-column r r
+    table:put identity-in-a item id-column r item previous-column r ]
 
   let differing []
   if ( header != first rows-b ) [ set differing lput "header" differing ]
   if ( length rows-a != length rows-b ) [ set differing lput "row-count" differing ]
-  let helper-index 0
   foreach but-first rows-a [ r ->
     let partner []
-    let helper-row? item breed-column r = "helpers"
-    ifelse ( helper-row? ) [
-      if ( helper-index < length helper-rows-b ) [ set partner item helper-index helper-rows-b ]
-      set helper-index helper-index + 1
-    ] [
-      if ( table:has-key? animal-rows-b item id-column r ) [ set partner table:get animal-rows-b item id-column r ]
-    ]
+    if ( table:has-key? animal-rows-b item id-column r ) [ set partner table:get animal-rows-b item id-column r ]
     ifelse ( length partner != length r ) [ set differing lput "missing-row" differing ] [
       ( foreach header r partner [ [ column value partner-value ] ->
-        ifelse ( helper-row? )
-        [ if ( value != partner-value ) [ set differing lput column differing ] ]
-        [ if ( not member? column [ "my.identity" "previous.identity" ] and
-            not saved-cells-match? column value partner-value identity-in-a )
-          [ set differing lput column differing ] ] ] ) ]
+        if ( not member? column [ "my.identity" "previous.identity" ] and
+          not saved-cells-match? column value partner-value identity-in-a )
+        [ set differing lput column differing ] ] ) ]
   ]
   report sort remove-duplicates differing
 end
@@ -883,8 +863,8 @@ to run-verification-over-one-tick
   ; NOTE: this ADVANCES THE SIMULATION BY ONE TICK. That's unavoidable -- there is nothing to
   ; count until a tick has actually run.
   ;
-  ; CAVEAT: results.nls's helper loop also drives the profiler. Whenever any helper exists and
-  ; the profiler is running, that loop calls record-verification then profiler:stop and
+  ; CAVEAT: results.nls's output-results also drives the profiler. Whenever output-results? is
+  ; true and the profiler is running, it calls record-verification then profiler:stop and
   ; profiler:reset partway through `go`, which would wipe this window before the checks run. If
   ; the call-count checks still come back SKIPped after using this, that is what happened, and
   ; the fix is to run the new suite from inside record-verification in results.nls -- i.e. in
@@ -1183,8 +1163,8 @@ to end-verification
     export-runtime-verification-log ]
 
   ; NOTE: GenoScope also stops the profiler here (`if use-profiler [ profiler:stop ]`). B3GET
-  ; doesn't have a use-profiler toggle -- profiler start/stop is managed elsewhere by the
-  ; "helper" mechanism (see results.nls), so stopping it here could cut off a profiling session
+  ; doesn't have a use-profiler toggle -- profiler start/stop is managed elsewhere by
+  ; output-results when verification-rate is above 0 (see results.nls), so stopping it here could cut off a profiling session
   ; that mechanism still expects to be running. Left out deliberately; see the file header.
 
 end
@@ -1446,7 +1426,7 @@ to run-system-setup-verification
   if ( not is-string? verification-system or verification-system = "" ) [ stop ]
   with-local-randomness [
     add-to-setup-log verification-system "label-turtles-match-the-input-file"
-    ( system-expected-label-turtles verification-system ) ( count turtles with [ not is-anima1? self and not is-helper? self ] )
+    ( system-expected-label-turtles verification-system ) ( count turtles with [ not is-anima1? self ] )
     ifelse ( member? verification-system verification-systems ) [
       carefully [
         run ( word "run-setup-verification-" verification-system )
@@ -1515,7 +1495,6 @@ to run-setup-verification-chimpanzees
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "chimpanzees"           "population-size"                             112           (assert-animal-count)
   add-to-setup-log    "chimpanzees"           "turtles-that-are-not-animals"                0             (assert-non-animal-turtle-count)
-  add-to-setup-log    "chimpanzees"           "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "chimpanzees"           "female-count"                                68            (assert-sex-count "female")
   add-to-setup-log    "chimpanzees"           "male-count"                                  44            (assert-sex-count "male")
   add-to-setup-log    "chimpanzees"           "group-count"                                 4             (assert-group-count)
@@ -1548,7 +1527,6 @@ to run-setup-verification-geladas
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "geladas"               "population-size"                             96            (assert-animal-count)
   add-to-setup-log    "geladas"               "turtles-that-are-not-animals"                0             (assert-non-animal-turtle-count)
-  add-to-setup-log    "geladas"               "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "geladas"               "female-count"                                80            (assert-sex-count "female")
   add-to-setup-log    "geladas"               "male-count"                                  16            (assert-sex-count "male")
   add-to-setup-log    "geladas"               "group-count"                                 16            (assert-group-count)
@@ -1581,7 +1559,6 @@ to run-setup-verification-hamadryas
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "hamadryas"             "population-size"                             64            (assert-animal-count)
   add-to-setup-log    "hamadryas"             "turtles-that-are-not-animals"                0             (assert-non-animal-turtle-count)
-  add-to-setup-log    "hamadryas"             "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "hamadryas"             "female-count"                                48            (assert-sex-count "female")
   add-to-setup-log    "hamadryas"             "male-count"                                  16            (assert-sex-count "male")
   add-to-setup-log    "hamadryas"             "group-count"                                 16            (assert-group-count)
@@ -1614,7 +1591,6 @@ to run-setup-verification-olives
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "olives"                "population-size"                             64            (assert-animal-count)
   add-to-setup-log    "olives"                "turtles-that-are-not-animals"                0             (assert-non-animal-turtle-count)
-  add-to-setup-log    "olives"                "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "olives"                "female-count"                                48            (assert-sex-count "female")
   add-to-setup-log    "olives"                "male-count"                                  16            (assert-sex-count "male")
   add-to-setup-log    "olives"                "group-count"                                 4             (assert-group-count)
@@ -1645,7 +1621,6 @@ to run-setup-verification-attack-pattern
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "attack-pattern"        "population-size"                             36            (assert-animal-count)
   add-to-setup-log    "attack-pattern"        "turtles-that-are-not-animals"                0             (assert-non-animal-turtle-count)
-  add-to-setup-log    "attack-pattern"        "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "attack-pattern"        "female-count"                                0             (assert-sex-count "female")
   add-to-setup-log    "attack-pattern"        "male-count"                                  36            (assert-sex-count "male")
   add-to-setup-log    "attack-pattern"        "group-count"                                 36            (assert-group-count)
@@ -1670,7 +1645,6 @@ to run-setup-verification-dine-and-dash
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "dine-and-dash"         "population-size"                             10            (assert-animal-count)
   add-to-setup-log    "dine-and-dash"         "turtles-that-are-not-animals"                0             (assert-non-animal-turtle-count)
-  add-to-setup-log    "dine-and-dash"         "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "dine-and-dash"         "female-count"                                5             (assert-sex-count "female")
   add-to-setup-log    "dine-and-dash"         "male-count"                                  5             (assert-sex-count "male")
   add-to-setup-log    "dine-and-dash"         "group-count"                                 10            (assert-group-count)
@@ -1696,7 +1670,6 @@ to run-setup-verification-hide-and-seek
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "hide-and-seek"         "population-size"                             96            (assert-animal-count)
   add-to-setup-log    "hide-and-seek"         "turtles-that-are-not-animals"                0             (assert-non-animal-turtle-count)
-  add-to-setup-log    "hide-and-seek"         "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "hide-and-seek"         "female-count"                                96            (assert-sex-count "female")
   add-to-setup-log    "hide-and-seek"         "male-count"                                  0             (assert-sex-count "male")
   add-to-setup-log    "hide-and-seek"         "group-count"                                 96            (assert-group-count)
@@ -1722,7 +1695,6 @@ to run-setup-verification-life-history-channel
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "life-history-channel"  "population-size"                             18            (assert-animal-count)
   add-to-setup-log    "life-history-channel"  "turtles-that-are-not-animals"                0             (assert-non-animal-turtle-count)
-  add-to-setup-log    "life-history-channel"  "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "life-history-channel"  "female-count"                                9             (assert-sex-count "female")
   add-to-setup-log    "life-history-channel"  "male-count"                                  9             (assert-sex-count "male")
   add-to-setup-log    "life-history-channel"  "group-count"                                 9             (assert-group-count)
@@ -1749,7 +1721,6 @@ to run-setup-verification-musical-pairs
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "musical-pairs"         "population-size"                             97            (assert-animal-count)
   add-to-setup-log    "musical-pairs"         "turtles-that-are-not-animals"                0             (assert-non-animal-turtle-count)
-  add-to-setup-log    "musical-pairs"         "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "musical-pairs"         "female-count"                                96            (assert-sex-count "female")
   add-to-setup-log    "musical-pairs"         "male-count"                                  1             (assert-sex-count "male")
   add-to-setup-log    "musical-pairs"         "group-count"                                 97            (assert-group-count)
@@ -1775,7 +1746,6 @@ to run-setup-verification-night-and-day
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "night-and-day"         "population-size"                             15            (assert-animal-count)
   add-to-setup-log    "night-and-day"         "turtles-that-are-not-animals"                15            (assert-non-animal-turtle-count)
-  add-to-setup-log    "night-and-day"         "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "night-and-day"         "female-count"                                7             (assert-sex-count "female")
   add-to-setup-log    "night-and-day"         "male-count"                                  8             (assert-sex-count "male")
   add-to-setup-log    "night-and-day"         "group-count"                                 15            (assert-group-count)
@@ -1801,7 +1771,6 @@ to run-setup-verification-popularity-context
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "popularity-context"    "population-size"                             40            (assert-animal-count)
   add-to-setup-log    "popularity-context"    "turtles-that-are-not-animals"                0             (assert-non-animal-turtle-count)
-  add-to-setup-log    "popularity-context"    "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "popularity-context"    "female-count"                                4             (assert-sex-count "female")
   add-to-setup-log    "popularity-context"    "male-count"                                  36            (assert-sex-count "male")
   add-to-setup-log    "popularity-context"    "group-count"                                 13            (assert-group-count)
@@ -1827,7 +1796,6 @@ to run-setup-verification-speed-mating
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "speed-mating"          "population-size"                             27            (assert-animal-count)
   add-to-setup-log    "speed-mating"          "turtles-that-are-not-animals"                19            (assert-non-animal-turtle-count)
-  add-to-setup-log    "speed-mating"          "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "speed-mating"          "female-count"                                18            (assert-sex-count "female")
   add-to-setup-log    "speed-mating"          "male-count"                                  9             (assert-sex-count "male")
   add-to-setup-log    "speed-mating"          "group-count"                                 9             (assert-group-count)
@@ -1853,7 +1821,6 @@ to run-setup-verification-square-dance
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "square-dance"          "population-size"                             32            (assert-animal-count)
   add-to-setup-log    "square-dance"          "turtles-that-are-not-animals"                16            (assert-non-animal-turtle-count)
-  add-to-setup-log    "square-dance"          "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "square-dance"          "female-count"                                32            (assert-sex-count "female")
   add-to-setup-log    "square-dance"          "male-count"                                  0             (assert-sex-count "male")
   add-to-setup-log    "square-dance"          "group-count"                                 32            (assert-group-count)
@@ -1881,7 +1848,6 @@ to run-setup-verification-supply-and-demand
   ; ------------------- SUBROUTINE -------- ASSERTION ------------------------------------ EXPECTED ----- MEASURED -------------------
   add-to-setup-log    "supply-and-demand"     "population-size"                             162           (assert-animal-count)
   add-to-setup-log    "supply-and-demand"     "turtles-that-are-not-animals"                0             (assert-non-animal-turtle-count)
-  add-to-setup-log    "supply-and-demand"     "helpers-imported"                            0             (assert-helper-count)
   add-to-setup-log    "supply-and-demand"     "female-count"                                122           (assert-sex-count "female")
   add-to-setup-log    "supply-and-demand"     "male-count"                                  40            (assert-sex-count "male")
   add-to-setup-log    "supply-and-demand"     "group-count"                                 161           (assert-group-count)
@@ -3129,14 +3095,14 @@ to-report assert-there-no-duplicates-in-my-environment
 end
 
 to-report assert-there-not-any-individuals-not-anima1s
-  ; anima1s and helpers are the model's own breeds. A plain `breed = turtles` row is an on-screen
+  ; anima1s are the model's own breed. A plain `breed = turtles` row is an on-screen
   ; LABEL, which night-and-day, speed-mating and square-dance import on purpose -- they are the
   ; labels the Guide's own descriptions of those files refer to. They are expected, not intruders.
   ; Anything of any other breed is something nothing in the model or the input files creates.
   ;
   ; This leaves the check structural rather than quantitative, so the count it used to imply is now
   ; made properly by label-turtles-match-the-input-file in the setup suite.
-  report min-one-of turtles with [ breed != anima1s and breed != helpers and breed != turtles ] [ who ]
+  report min-one-of turtles with [ breed != anima1s and breed != turtles ] [ who ]
 end
 
 
@@ -4556,10 +4522,6 @@ to-report assert-non-animal-turtle-count
   ; Rows whose breed column is not anima1s. Three visual-verification files use plain turtles to
   ; put text labels in the world; anywhere else this should be 0.
   report count turtles with [ breed != anima1s ]
-end
-
-to-report assert-helper-count
-  report count helpers
 end
 
 to-report assert-sex-count [ sex-name ]

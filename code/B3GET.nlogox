@@ -99,11 +99,10 @@ __includes [ ; For more information on local extensions, see the corresponding f
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
 breed [ anima1s anima1 ]
-breed [ helpers helper ]
 
 ; These are the variables of anima1s, declared for all turtles. NetLogo finds a breed's own
 ; variables by name on every use, which is slow, and a turtle variable by its position.
-; Only anima1s use them; helpers and label turtles just carry them unused.
+; Only anima1s use them; label turtles just carry them unused.
 turtles-own [
 
   my.identity                      ; Unique identification number for each individual
@@ -234,16 +233,6 @@ turtles-own [
 ]
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
-; CHARACTERISTICS OF HELPER AGENTS
-;
-; Helper agents aid to the overall function of the simulation but do not live in the simulation as do anima1s.
-; ------------------------------------------------------------------------------------------------------------------- ;
-
-helpers-own [
-  helper-name                       ; The name of the help operation
-  helper-value ]                    ; The input value for the operation
-
-; ------------------------------------------------------------------------------------------------------------------- ;
 ; CHARACTERISTICS OF PLANTS
 ;
 ; Plants are part of the "patch" structure of the NetLogo system and each patch represents a single plant.
@@ -324,11 +313,9 @@ globals [
   output-header                    ; List of lists to be displayed in the header
   output-body                      ; List of lists to be displayed as columns in output window
 
-  ; Keep for compatibility with previous versions:
-  observation-notes                ; Now named "simulation-notes"
-  genotype-reader                  ; Now named "genotype-language"
-  base-litter-size                 ; Now named "maximum-litter-size"
-  output-results?                  ; No longer exists
+  ; Results output, read by output-results every timestep, as in v1.2.0. Nothing is written unless
+  ; output-results? is true. A tick or rate setting of 0 or less turns that output off.
+  output-results?                  ; When true, results are written to files
   simulation-summary-ticks         ; Timestep when summary information about the simulation is recorded
   simulation-scan-ticks            ; Period between scans of the current simulation
   group-scan-ticks                 ; Period between scans of all groups in the current simulation
@@ -339,6 +326,11 @@ globals [
   record-individuals               ; When true, records information on all anima1s who die
   verification-rate                ; Rate at which the simulation is assessed
   record-world-ticks               ; Timestep when the NetLogo world is exported
+
+  ; Keep for compatibility with previous versions:
+  observation-notes                ; Now named "simulation-notes"
+  genotype-reader                  ; Now named "genotype-language"
+  base-litter-size                 ; Now named "maximum-litter-size"
   timestep-interval                ; Period between general simulation records
 
 ]
@@ -484,30 +476,7 @@ to setup-parameters
   if ( output-results? = 0 )
   [ set output-results? false ]
 
-  helper-parameters
-
   reset-timer                                                  ; Start the simulation timer
-end
-
-; ------------------------------------------------------------------------------------------------------------------- ;
-; RESET PARAMETERS BASED ON HELPER SETTINGS
-; ------------------------------------------------------------------------------------------------------------------- ;
-
-to helper-parameters
-  ask helpers [
-    (ifelse
-      ( helper-name = "plant-annual-cycle" ) [ set plant-annual-cycle helper-value ]
-      ( helper-name = "plant-daily-cycle" ) [ set plant-daily-cycle helper-value ]
-      ( helper-name = "plant-quality" ) [ set plant-quality helper-value ]
-      ( helper-name = "plant-seasonality" ) [ set plant-seasonality helper-value ]
-      ( helper-name = "plant-minimum-neighbors" ) [ set plant-minimum-neighbors helper-value ]
-      ( helper-name = "plant-maximum-neighbors" ) [ set plant-maximum-neighbors helper-value ]
-      ( helper-name = "deterioration-rate" ) [ set deterioration-rate helper-value ]
-      ( helper-name = "maximum-visual-range" ) [ set maximum-visual-range helper-value ]
-      ( helper-name = "maximum-litter-size" ) [ set maximum-litter-size helper-value ]
-      ( helper-name = "simulation-stop-at" ) [ set simulation-stop-at helper-value ]
-      ( helper-name = "model-structure" ) [ set-model-structure helper-value ]
-      [])]
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
