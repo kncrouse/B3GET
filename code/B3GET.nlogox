@@ -3915,18 +3915,23 @@ B3GET should come with the following file and [folder] structure:
 
 > [B3GET]
 --- [code]
------- B3GET.nlogo
------- [ extensions ]
---------- data.nls
---------- gat3s.nls
---------- interface.nls
---------- measurements.nls
---------- results.nls
---------- sta2us.nls
---------- verification.nls
+------ B3GET.nlogox
+------ data.nls
+------ gat3s.nls
+------ interface.nls
+------ measurements.nls
+------ results.nls
+------ sta2us.nls
+------ verification.nls
 --- [data]
 ------ genotype.txt
 ------ population.csv
+------ Chimpanzees.csv and chimpanzees.txt
+------ Geladas.csv and geladas.txt
+------ Hamadryas.csv and hamadryas.txt
+------ Olives.csv and olives.txt
+------ ProtoPan.csv and protopan.txt
+------ [visual-verification]
 --- [results]
 --- [docs]
 ------ B3GET-ODD-protocol.pdf
@@ -3996,6 +4001,7 @@ Detailed information on what each extension does can be found in those files. He
 DATA: controls how files are created and data is stored within them.
 INTERFACE: controls the extra commands to use during experimentation.
 GAT3S: a more complex genotype reader.
+MEASUREMENTS: the measurements of a population used to calibrate B3GET against observed animals.
 RESULTS: controls for generating data.
 STA2US: a simple genotype file reader.
 VERIFICATION: the verification code for this model.

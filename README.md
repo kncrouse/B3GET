@@ -12,7 +12,7 @@ changes occur in the behavior of virtual populations!
 - `code/`: the NetLogo model (`B3GET.nlogox`) and its extension modules (`*.nls`)
 - `data/` — starting genotype and population files
 - `docs/` — the B3GET ODD protocol
-- `results/` — example model output
+- `results/`: where B3GET writes its output; it holds a short README on the folder, the metafile and the test log
 
 ## Citation
 
@@ -27,7 +27,7 @@ This model is built on the foundations of several models which can be found unde
 © 2026 Regents of the University of Minnesota. All rights reserved.
 
 This program is shared under the terms and conditions of the GNU General Public License 2.0.
-Further details about the GNU GPL 2.0 license are available in the License.txt file.
+Further details about the GNU GPL 2.0 license are available in the LICENSE file.
 
 Copyright notices for third-party software used by this program (NetLogo) are listed in
 Copyright.txt.
