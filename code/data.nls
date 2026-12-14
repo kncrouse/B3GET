@@ -103,12 +103,50 @@ to create-population-from-rows [ header-block data-block ]
     print ( word "WARNING: the population file " population " has " length settings-rows
       " settings rows (breed \"helpers\"). B3GET no longer reads them, so they are skipped. Set these settings as globals instead." ) ]
 
+  ; A column heading B3GET does not read, such as a misspelled "vision.range", loses its column. Warn once for each
+  ; (N28). This only reads the header row, so the import itself is unchanged.
+  foreach filter [ h -> h != "shape" and not member? h population-file-known-columns ] header-block [ h ->
+    print ( word "WARNING: the population file " population " has a column \"" h
+      "\" that B3GET does not read, so that column is skipped. Check the spelling." ) ]
+
   foreach filter [ row -> not member? row settings-rows ] data-block [ row -> ; FOR EACH other row create a generic turtle
     create-turtles 1 [
       let j 0 ; index of the current column
       foreach header-block [ header -> ; FOR EACH header set the turtle's state variable from that column
         set-population-column header item j row
         set j j + 1 ] ] ]
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- THE COLUMNS IMPORT READS
+;
+; Every column heading set-population-column acts on, in alphabetical order. A heading not in this list is skipped
+; at import with a warning (N28), and the suite's check of the shipped files uses the same list. "shape" is not in
+; it: every shipped file has it, and the shape comes from get-shape. Keep this list the same as set-population-column
+; when a column is added; docs/build-systems-nls.py reports any difference.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to-report population-file-known-columns
+  report [
+    "actions.completed" "adult.bite.capacity" "adult.blue.chance" "adult.body.shade" "adult.body.size" "adult.conception.chance"
+    "adult.day.perception" "adult.energy.supply" "adult.hidden.chance" "adult.litter.size" "adult.living.chance"
+    "adult.mutation.chance" "adult.night.perception" "adult.red.chance" "adult.sex.ratio" "adult.survival.chance"
+    "adult.visual.angle" "adult.visual.range" "adult.yellow.chance" "adulthood.chance" "age" "age.in.ticks"
+    "attack.from.history" "biological.sex" "birthing.chance" "bite.capacity" "blue.chance" "blue.signal" "body.shade"
+    "body.size" "breed" "carried.items" "chromosome.I" "chromosome.II" "color" "conception.chance" "conceptions.history"
+    "copulations.history" "day.perception" "death.group.identity" "death.group.size" "decision.vectors" "distance.traveled"
+    "eighth.related.attack.cost" "eighth.related.help.cost" "energy.supply" "father.identity" "female.fertility"
+    "fertility.status" "foraging.gains" "fourth.related.attack.cost" "fourth.related.help.cost" "fully.decayed"
+    "generation.number" "group.identity" "group.transfers.history" "half.related.attack.cost" "half.related.help.cost"
+    "heading" "help.from.history" "helper-name" "helper-value" "hidden.chance" "hidden?" "identity.I" "identity.II"
+    "infancy.chance" "infanticide.history" "is.alive" "is.resting" "juvenility.chance" "label" "label-color"
+    "life.history" "litter.size" "living.chance" "meta.id" "mother.identity" "mother.initiated.birth" "mother.initiated.weaning"
+    "mutation.chance" "my.environment" "my.identity" "my.mother" "natal.group.identity" "natal.group.size"
+    "night.perception" "not.related.attack.cost" "not.related.help.cost" "pen-mode" "pen-size" "previous.identity"
+    "red.chance" "red.signal" "sex.ratio" "size" "survival.chance" "take.measurements" "ticks.at.birth" "ticks.at.conception"
+    "ticks.at.death" "ticks.at.sexual.maturity" "ticks.at.weaning" "total.energy.cost" "total.energy.gains"
+    "visual.angle" "visual.range" "weaning.chance" "whole.related.attack.cost" "whole.related.help.cost" "x.magnitude"
+    "xcor" "y.magnitude" "ycor" "yellow.chance" "yellow.signal" ]
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
