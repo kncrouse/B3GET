@@ -855,8 +855,8 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;   
 ; SAVE GENOTYPE OF SELECTED INDIVIDUAL AND STORE IN EXTERNAL TXT FILE
 ;
-; This subroutine creates an external file with complete information from a single agent. This
-; information can then be used to later import this information into a new simulation.
+; This subroutine writes one animal's two chromosomes to a genotype file, which can be imported into a new
+; simulation.
 ; ------------------------------------------------------------------------------------------------------------------- ;   
 
 to save-genotype
