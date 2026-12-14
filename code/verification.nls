@@ -705,8 +705,7 @@ end
 to-report allele-has-five-parts? [ g ]
   ; The allele shape the sta2us reader uses; any other allele is skipped without a message
   ; (sta2us.nls, sta2us-get-decisions).
-  report is-list? g and length g = 5 and is-string? item 1 g and is-string? item 2 g and
-    is-string? item 3 g and is-number? item 4 g
+  report sta2us-allele-shape? g                                ; the same rule import warns with (N33)
 end
 
 to setup-test-file [ test-file seed-value ]

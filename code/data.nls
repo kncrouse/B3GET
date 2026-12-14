@@ -677,6 +677,7 @@ to import-genotype
   if ( any? anima1s ) [                                            ; Read the file once; every anima1 gets the same chromosomes
     let chromosomes read-genotype-file file-to-open
     warn-about-unknown-actions chromosomes                         ; Warn about action words B3GET does not have (M6, Q18)
+    warn-about-unusable-lines item 2 chromosomes                   ; Warn about lines the sta2us reader will skip (N33)
     ask anima1s [
       set chromosome.I item 0 chromosomes
       set chromosome.II item 1 chromosomes ] ]
@@ -702,24 +703,31 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;
 ; --- READ THE GENOTYPE FILE
 ;
-; Reads FILE-TO-OPEN line by line and reports ( list chromosome-I chromosome-II ): each line is an allele, kept
-; as filter-allele reports it, and the first blank line after chromosome I has an allele switches to filling
-; chromosome II. Called once per import, not once per animal (N31).
+; Reads FILE-TO-OPEN line by line and reports ( list chromosome-I chromosome-II unusable-lines ): each line is an
+; allele, kept as filter-allele reports it, and the first blank line after chromosome I has an allele switches to
+; filling chromosome II. UNUSABLE-LINES are the lines, as written in the file, that are kept as alleles but lost a
+; word and no longer have the five parts the sta2us reader needs, so the reader skips them (N33). Called once per
+; import, not once per animal (N31).
 ; ------------------------------------------------------------------------------------------------------------------- ;
 
 to-report read-genotype-file [ file-to-open ]
   set code-location "read-genotype-file"
   let chromosome-I []
   let chromosome-II []
+  let unusable-lines []
 
   file-open file-to-open
   let first-chromosome? true
   while [ not file-at-end? ] [
-    let row (csv:from-row file-read-line " ")
+    let this-line file-read-line
+    let row (csv:from-row this-line " ")
 
     ifelse ( row = [""] )
     [ set row false ]                                           ; If row is "empty" converted to format for next line
     [ set row filter-allele row ]                               ; otherwise keep the codons the genotype reader knows
+
+    if ( row != false and not sta2us-allele-shape? row )        ; A kept line the sta2us reader will skip
+    [ set unusable-lines lput this-line unusable-lines ]
 
     (ifelse
       ( row = false                                             ; If the row from the genotype file contains nothing
@@ -734,7 +742,37 @@ to-report read-genotype-file [ file-to-open ]
 
   ]
   file-close
-  report ( list chromosome-I chromosome-II )
+  report ( list chromosome-I chromosome-II unusable-lines )
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- DOES AN ALLELE HAVE THE SHAPE THE STA2US READER USES
+;
+; True if ALLELE has five parts: a prefix, two status words, an action word and a weight. sta2us-get-decisions
+; skips any other allele without a message. The suite's allele-has-five-parts? uses this too.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to-report sta2us-allele-shape? [ allele ]
+  report is-list? allele and length allele = 5 and is-string? item 1 allele and
+    is-string? item 2 allele and is-string? item 3 allele and is-number? item 4 allele
+end
+
+; ------------------------------------------------------------------------------------------------------------------- ;
+; --- WARN ABOUT GENOTYPE LINES B3GET CANNOT USE
+;
+; Prints one warning for each line in UNUSABLE-LINES: a line the import kept as an allele, but one of its words
+; was dropped because the genotype reader does not know it, such as a status word with a capital letter, so the
+; allele no longer has five parts and the sta2us reader skips it (N33). Lines dropped whole, such as headings and
+; blank lines, do not warn, and nor do note labels or extra spaces dropped from an allele that still has five
+; parts. sta2us genotypes only. It only reads, so a run is unchanged.
+; ------------------------------------------------------------------------------------------------------------------- ;
+
+to warn-about-unusable-lines [ unusable-lines ]
+  set code-location "warn-about-unusable-lines"
+  if ( genotype-language != "gat3s" ) [
+    foreach unusable-lines [ this-line ->
+      print ( word "WARNING: the genotype in " genotype ".txt has a line that B3GET cannot use, so it is skipped: \""
+        this-line "\". Check the spelling of its status words." ) ] ]
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;
