@@ -3816,10 +3816,8 @@ end]]></code>
       <choice type="string" value="---------------------"></choice>
       <choice type="string" value="regression-test"></choice>
       <choice type="string" value="regression-test-long"></choice>
-      <choice type="string" value="dynamic-check"></choice>
-      <choice type="string" value="-- true"></choice>
-      <choice type="string" value="-- false"></choice>
       <choice type="string" value="runtime-check"></choice>
+      <choice type="string" value="speed-check"></choice>
       <choice type="string" value="visual-check"></choice>
       <choice type="string" value="-- attack-pattern"></choice>
       <choice type="string" value="-- dine-and-dash"></choice>

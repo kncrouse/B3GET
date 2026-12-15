@@ -345,10 +345,8 @@ to command
     ( useful-commands = "import-world" ) [ import-world-command ]
     ( useful-commands = "regression-test" ) [ regression-test ]
     ( useful-commands = "regression-test-long" ) [ regression-test-long ]
-    ( useful-commands = "dynamic-check" ) [ dynamic-verification ]
-    ( useful-commands = "-- true" ) [ dynamic-verification ]
-    ( useful-commands = "-- false" ) [ dynamic-verification ]
-    ( useful-commands = "runtime-check" ) [ runtime-verification ]
+    ( useful-commands = "runtime-check" ) [ dynamic-verification ]
+    ( useful-commands = "speed-check" ) [ runtime-verification ]
     ( useful-commands = "visual-check" ) [ visual-verification ]
     ( useful-commands = "-- attack-pattern" ) [ visual-verification ]
     ( useful-commands = "-- dine-and-dash" ) [ visual-verification ]
@@ -410,10 +408,8 @@ to help-me
     ( list "" )
     ( list "regression-test : runs every test population through the verification checks and compares with BYTE (a few minutes)" )
     ( list "regression-test-long : the same, with more seeds and ticks (much longer)" )
-    ( list "dynamic-check : checks that simulation is performing within expected bounds" )
-    ( list "-- true : only displays checks that return true" )
-    ( list "-- false : only displays checks that return false" )
-    ( list "runtime-check : checks the current runtime performance of the simulation" )
+    ( list "runtime-check : checks that simulation is performing within expected bounds" )
+    ( list "speed-check : times each part of the code over one timestep" )
     ( list "visual-check : lists available test populations" )
     ( list "-- attack-pattern : tests the moving and attacking actions" )
     ( list "-- dine-and-dash : tests the moving, turning, and eating actions" )
@@ -677,43 +673,86 @@ to record-world-command
   record-world                                   ; Save a NetLogo world file from the current simulation state.
 end
 
-; ------------------------------------------------------------------------------------------------------------------- ;   
-; PRINT OUT RESULTS OF DYNAMIC VERICATION CHECK
+; RUNTIME-CHECK: CHECK THE CURRENT SIMULATION OVER ONE TIMESTEP
 ; ------------------------------------------------------------------------------------------------------------------- ;      
 
 to dynamic-verification
 
-  ; Runs one tick inside a profiler window and prints the verification suite's per-subroutine
-  ; summary. The window is what makes the call-count assertions measurable -- see
-  ; run-verification-over-one-tick in verification.nls.
-  ;
-  ; NOTE: the true / false / all selector this button used to read is now redundant. It drove
-  ; three separate printers over the old verification tape; the new summary already shows the
-  ; pass count per subroutine AND names every failing assertion, so all three settings print the
-  ; same thing. The selector widget can be removed from the interface whenever you like --
-  ; nothing here depends on it.
+  ; The runtime-check command. Runs one timestep inside a profiler window, then the runtime checks
+  ; (run-verification-over-one-tick in verification.nls), and shows one row per checked part of the
+  ; code, lowest pass rate first, with each failing check named beneath it. The profiler window is
+  ; what lets the checks that count calls be measured. This advances the simulation by one timestep.
 
-  set output-header " CODE VERIFICATION "
-  clear-output
-  run-and-print-verification-over-one-tick
+  run-verification-over-one-tick
+  set output-header ( word "RUNTIME CHECK at timestep " ticks )
+  set output-index 0
+  set output-body runtime-check-rows runtime-verification-log
+  update-output
 
 end
 
+to-report runtime-check-rows [ rows ]
+  ; Columns of each row, as formatted-row in verification.nls makes them: 4 the part of the code
+  ; checked, 5 the check, 6 its verdict (PASS, FAIL or SKIP).
+  let parts []
+  foreach remove-duplicates map [ row -> item 4 row ] rows [ part ->
+    let matches filter [ row -> item 4 row = part ] rows
+    let passed length filter [ row -> item 6 row = "PASS" ] matches
+    let skipped length filter [ row -> item 6 row = "SKIP" ] matches
+    let failed remove-duplicates map [ row -> item 5 row ] filter [ row -> item 6 row = "FAIL" ] matches
+    let checked length matches - skipped
+    let percent ifelse-value ( checked > 0 ) [ round ( 100 * passed / checked ) ] [ 101 ] ; skipped only: listed last
+    set parts lput ( list part percent passed checked skipped failed ) parts ]
+
+  let body ( list ( list "" ) )
+  foreach sort-by [ [ a b ] -> item 1 a < item 1 b ] parts [ p ->
+    let skipped-text ifelse-value ( item 4 p > 0 ) [ ( word ", " item 4 p " skipped" ) ] [ "" ]
+    set body lput ( list ( item 0 p ) ifelse-value ( item 3 p = 0 )
+      [ ( word item 4 p " skipped (no profiler window)" ) ]
+      [ ( word item 2 p "/" item 3 p " passed (" item 1 p "%)" skipped-text ) ] ) body
+    foreach item 5 p [ check-name -> set body lput ( list "" ( word "FAIL: " check-name ) ) body ] ]
+
+  set body lput ( list "" ) body
+  set body lput ( list "TOTAL" ( word
+    length filter [ row -> item 6 row = "PASS" ] rows " passed, "
+    length filter [ row -> item 6 row = "FAIL" ] rows " failed, "
+    length filter [ row -> item 6 row = "SKIP" ] rows " skipped" ) ) body
+  report body
+end
+
 ; ------------------------------------------------------------------------------------------------------------------- ;   
-; PRINT OUT THE RUNTIME PROFILER RESULTS FOR 1 TIMESTEP
+; SPEED-CHECK: TIME EACH PART OF THE CODE OVER ONE TIMESTEP
 ; ------------------------------------------------------------------------------------------------------------------- ;     
 
 to runtime-verification
-  set output-header (word "RUNTIME FOR ONE TIMESTEP")
+
+  ; The speed-check command. Runs one timestep with NetLogo's profiler, prints the profiler's full
+  ; report in the Command Center, and shows the 30 parts of the code that took the most time of their
+  ; own in that timestep, slowest first. This advances the simulation by one timestep.
+
   profiler:reset
   profiler:start
-  repeat 1 [ go ]
-  ;let profiler-results 
-  print profiler:report
-  ;set output-body csv:from-string profiler-results 
- ; set output-index 0
-  update-output
+  go
   profiler:stop
+  print profiler:report
+
+  ; The report is text in columns separated by spaces. Its first table, sorted by the time each part
+  ; took on its own, runs from the row after "Name ..." to the next "Sorted by" line.
+  let report-rows map [ r -> filter [ x -> x != "" ] r ] ( csv:from-string profiler:report " " )
+  let timings []
+  let table-part 0                                                   ; 0 before the table, 1 in it, 2 after it
+  foreach report-rows [ r ->
+    if ( table-part = 1 and not empty? r and first r = "Sorted" ) [ set table-part 2 ]
+    if ( table-part = 1 and length r = 5 ) [ set timings lput r timings ]
+    if ( table-part = 0 and not empty? r and first r = "Name" ) [ set table-part 1 ] ]
+
+  set output-header ( word "SPEED CHECK at timestep " ticks ", in milliseconds" )
+  set output-index 0
+  set output-body ( list ( list "" ) ( list "part of the code" "calls" "own time" "with calls" ) ( list "" ) )
+  foreach sublist timings 0 ( min list 30 length timings ) [ r ->
+    set output-body lput ( list ( word item 0 r ) item 1 r item 3 r item 2 r ) output-body ]
+  update-output
+
 end
 
 ; ------------------------------------------------------------------------------------------------------------------- ;   
