@@ -12,7 +12,7 @@ changes occur in the behavior of virtual populations!
 - `code/`: the NetLogo model (`B3GET.nlogox`) and its extension modules (`*.nls`)
 - `data/`: starting genotype and population files
 - `docs/`: the BYTE Companion Guide to the B3GET Model
-- `results/`: where B3GET writes its output; it holds a short README on the folder, the metafile and the test log
+- `results/`: where B3GET writes its output; it starts with a blank metafile (column headings only), which keeps the folder in place for the model to run
 
 ## Citation
 
