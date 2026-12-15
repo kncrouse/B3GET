@@ -628,7 +628,10 @@ to clear-population
   set output-header "CLEAR POPULATION"
   ask turtles [ die ]
   ask patches [ set pgroup.identity 0 ]
-  ask patches [ set pgroups.here [] ]
+  ask patches [ set pgroups.here n-values 100 [ 0 ] ]           ; Refill each patch's record of visiting groups with
+                                                                 ; 100 zeros, as setup-patches does. An empty record
+                                                                 ; stopped the animal update every timestep after a
+                                                                 ; new population was added (N99).
   update-metafile                               ; Note in simulation log that the population
   "simulation" simulation-id                    ; has been destroyed.
   "POPULATION VIRTUALLY INCINERATED"
