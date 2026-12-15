@@ -1070,8 +1070,16 @@ to print-suite-summary [ run-name seed-list ticks-per-file verify-every file-rep
   let failing-checks remove-duplicates map [ r -> ( list item 7 r item 8 r ) ] failed-rows
   let baseline verification-byte-baseline
 
+  ; Title in the usual style, as the other useful-commands displays show it. The report beneath is
+  ; still printed line by line, because its lines are longer than the 40-character columns
+  ; update-output-body allows and would be cut short there.
+  set output-header ( ifelse-value
+    ( run-name = "regression-test" ) [ "REGRESSION TEST" ]
+    ( run-name = "regression-test-long" ) [ "REGRESSION TEST (LONG)" ]
+    [ run-name ] )
   clear-output
-  output-print ( word "  ========== " run-name " ==========" )
+  update-output-header
+  output-print ""
   output-print ( word "  " date-and-time "   model-version " model-version )
   output-print ( word "  seeds " seed-list ", " length verification-test-files " test files, " ticks-per-file
     " ticks each, verified at tick 1 and every " verify-every "th, " precision total-seconds 0 " s" )
