@@ -1343,15 +1343,18 @@ end
 ; ------------------------------------------------------------------------------------------------------------------- ;   
 
 to-report get-sorted-individuals
-  let sorted-filtered-list []
-  
-  ifelse ( plot-type = "individuals" or plot-type = "groups" or plot-type = "population"  ) [
-    set sorted-filtered-list sort-on [ 
-      read-from-string (word age.in.ticks "." my.identity) ]        ; Create a unique number from age and ID
-    anima1s with [ is.alive and take.measurements] ][               ; Filters out dead individuals
-    set sorted-filtered-list sort-on [ 
-      read-from-string (word age.in.ticks "." my.identity) ]        ; Create a unique number from age and ID
-    anima1s with [ take.measurements ] ]
+  ; Youngest first; individuals of the same age are ordered by their identity. An identity is text
+  ; now, such as "sTQ3D0Q-a123456" (V140-066), so it can no longer be joined to the age and read as
+  ; one number, which stopped every plot with "Illegal number format" (N98).
+  let by-age-then-identity [ [ a b ] ->
+    ( [ age.in.ticks ] of a < [ age.in.ticks ] of b ) or
+    ( [ age.in.ticks ] of a = [ age.in.ticks ] of b and
+      ( word [ my.identity ] of a ) < ( word [ my.identity ] of b ) ) ]
+
+  let sorted-filtered-list ifelse-value
+  ( plot-type = "individuals" or plot-type = "groups" or plot-type = "population" )
+  [ sort-by by-age-then-identity anima1s with [ is.alive and take.measurements ] ]   ; Filters out dead individuals
+  [ sort-by by-age-then-identity anima1s with [ take.measurements ] ]
 
   set sorted-filtered-list filter [ i -> ( gestatees and infants and juveniles and adults ) or
     ( not gestatees and not infants and not juveniles and not adults ) or
