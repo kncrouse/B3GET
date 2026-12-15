@@ -446,11 +446,13 @@ to simulation-log
       
       ; DATE AND TIME
       let date-and-time-column 0                       
-      let date-and-time-string item date-and-time-column metafile-row   ; Retrieve date and time information from row.
-      let date-string substring date-and-time-string 16 27              ; Extract the date part of the string.
-      let time-string ( word                                            ; Extract the time part of the string.
-        substring date-and-time-string 0 8 
-        substring date-and-time-string 13 15 )
+      let date-and-time-string ( word item date-and-time-column metafile-row ) ; Retrieve date and time information from row, as text.
+      ; A metafile opened and saved in Excel has its dates rewritten (such as "27:46.2"), so a date is cut
+      ; apart only when it has NetLogo's 27-character form; otherwise it is shown as written (N91).
+      let readable-date? ( length date-and-time-string = 27 )
+      let date-string ifelse-value readable-date? [ substring date-and-time-string 16 27 ] [ date-and-time-string ] ; Extract the date part.
+      let time-string ifelse-value readable-date? [ ( word substring date-and-time-string 0 8   ; Extract the time part.
+        substring date-and-time-string 13 15 ) ] [ date-and-time-string ]
       
       if ( date-string != date-of-current-row ) [                       ; If date is different from the previous row
         set date-of-current-row date-string                             ; Update the date information
