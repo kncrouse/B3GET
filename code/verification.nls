@@ -595,13 +595,11 @@ end
 
 to-report shipped-population-files
   ; The population files the suite reads directly (C18): each test file's, then the default population.
-  ; ProtoPan is left out: it is still in progress and is not a shipped population (Kristy, 2026-11-08).
   report lput "population" map [ f -> item 1 f ] verification-test-files
 end
 
 to-report shipped-genotype-files
   ; The genotype files the suite reads directly (C18, Q61): each test file's, then the default genotype.
-  ; protopan is left out with ProtoPan.
   report lput "genotype" map [ f -> item 2 f ] verification-test-files
 end
 

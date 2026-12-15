@@ -3926,7 +3926,6 @@ B3GET should come with the following file and [folder] structure:
 ------ Geladas.csv and geladas.txt
 ------ Hamadryas.csv and hamadryas.txt
 ------ Olives.csv and olives.txt
------- ProtoPan.csv and protopan.txt
 ------ [visual-verification]
 --- [results]
 --- [docs]
