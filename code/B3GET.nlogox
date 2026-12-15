@@ -3930,7 +3930,7 @@ B3GET should come with the following file and [folder] structure:
 ------ [visual-verification]
 --- [results]
 --- [docs]
------- B3GET-ODD-protocol.pdf
+------ BYTE Companion Guide.pdf
 
 B3GET starts with PATH-TO-EXPERIMENT set to [../results/], which means that any files generated during simulation will be saved in the [results] folder. Initially, POPULATION is set to [population] and GENOTYPE is set to [genotype], which are files included during download. With these settings, you can just click SETUP and GO to start your first simulation! Please refer to the descriptions of the controls below to perform more complex tasks.
 
