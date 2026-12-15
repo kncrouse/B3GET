@@ -727,8 +727,9 @@ end
 to runtime-verification
 
   ; The speed-check command. Runs one timestep with NetLogo's profiler, prints the profiler's full
-  ; report in the Command Center, and shows the 30 parts of the code that took the most time of their
-  ; own in that timestep, slowest first. This advances the simulation by one timestep.
+  ; report in the Command Center, and shows every part of the code that ran, slowest first by the time
+  ; it took on its own; the box's scroll buttons reach the rows below the first screen. This advances
+  ; the simulation by one timestep.
 
   profiler:reset
   profiler:start
@@ -749,7 +750,7 @@ to runtime-verification
   set output-header ( word "SPEED CHECK at timestep " ticks ", in milliseconds" )
   set output-index 0
   set output-body ( list ( list "" ) ( list "part of the code" "calls" "own time" "with calls" ) ( list "" ) )
-  foreach sublist timings 0 ( min list 30 length timings ) [ r ->
+  foreach timings [ r ->
     set output-body lput ( list ( word item 0 r ) item 1 r item 3 r item 2 r ) output-body ]
   update-output
 
