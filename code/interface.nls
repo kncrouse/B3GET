@@ -569,6 +569,8 @@ end
 
 to set-model-structure [ input ]
   set output-header ( word "MODEL STRUCTURE" )
+  set output-index 0                                                 ; Show the list from its first row, not from where
+                                                                     ; the simulation log left the scroll position.
   
   let structure-list [                                               ; Current list of all structural code  
     "aspatial"                                                       ; choices in B3GET.
