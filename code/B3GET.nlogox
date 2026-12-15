@@ -3731,6 +3731,7 @@ end]]></code>
     <monitor x="20" precision="17" y="98" height="60" fontSize="11" width="100" display="simulation">(word simulation-id )</monitor>
     <monitor x="720" precision="17" y="97" height="60" fontSize="11" width="100" display="time">solar-status</monitor>
     <monitor x="615" precision="3" y="97" height="60" fontSize="11" width="100" display="season">( cos (( 360 / plant-annual-cycle ) * ticks))</monitor>
+    <output x="1137" y="22" height="730" fontSize="12" width="573"></output>
     <button x="1632" y="695" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="55" display="⬇︎">down-button</button>
     <button x="1626" y="36" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="55" display="⬆︎">up-button</button>
     <chooser x="851" y="785" height="60" variable="plot-type" current="0" width="269" display="plot-type">
@@ -3886,7 +3887,6 @@ end]]></code>
     <button x="1035" y="410" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="84" display="load">import-population-button</button>
     <button x="1036" y="500" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="83" display="load">import-genotype-button</button>
     <button x="1036" y="455" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="83" display="save">export-genotype-button</button>
-    <output x="1137" y="22" height="730" fontSize="12" width="573"></output>
     <note x="848" y="547" backgroundDark="0" fontSize="12" width="284" markdown="false" height="29" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">-- tools -----------------------------------------------------</note>
     <note x="845" y="7" backgroundDark="0" fontSize="12" width="280" markdown="false" height="42" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">-- parameters --------------------------------------------</note>
     <note x="851" y="764" backgroundDark="0" fontSize="12" width="866" markdown="false" height="29" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">-- plot ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------</note>
