@@ -10,8 +10,8 @@ changes occur in the behavior of virtual populations!
 ## Repository layout
 
 - `code/`: the NetLogo model (`B3GET.nlogox`) and its extension modules (`*.nls`)
-- `data/` — starting genotype and population files
-- `docs/` — the B3GET ODD protocol
+- `data/`: starting genotype and population files
+- `docs/`: the B3GET ODD protocol
 - `results/`: where B3GET writes its output; it holds a short README on the folder, the metafile and the test log
 
 ## Citation
