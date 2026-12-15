@@ -1155,6 +1155,7 @@ to simulation-summary ; observer subroutine
       "female-infanticide-count-variance"       
       "total-population-female-infanticide-count"
       "mean-population-relatedness"
+      "net-reproductive-rate"                                ; R0, added in v1.4.0; last, so no v1.2.0 column moves
       
   )) ]
   
@@ -1655,6 +1656,7 @@ to simulation-summary ; observer subroutine
     female-infanticide-count-variance       
     total-population-female-infanticide-count
     mean-relatedness
+    net-reproductive-rate                                    ; R0 for females born from timestep 10,000; "NA" if none
     
   ))
   

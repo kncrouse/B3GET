@@ -75,9 +75,11 @@ to-report female-longevity-standard-deviation report ifelse-value ( length femal
 ; =================================================================================================================== ;  
 
   ; R0 (net reproductive rate): the average number of daughters a newborn female has over her life, for females
-  ; born from timestep 25,000 to now. Near 1 the population replaces itself; below 1 it shrinks; above 1 it grows.
+  ; born from timestep 10,000 to now. Near 1 the population replaces itself; below 1 it shrinks; above 1 it grows.
   ; Read it late in a run: at a given age it can only count daughters if some of these females have reached that age.
-to-report net-reproductive-rate report net-reproductive-rate-since 25000 end
+  ; The start is 10,000 so that the simulation summary, written at timestep 25,000, follows females for up to
+  ; 15,000 timesteps (V140-131; was 25,000).
+to-report net-reproductive-rate report net-reproductive-rate-since 10000 end
 
   ; The same, for females born from START-TICK to now. This is the life-table sum of lx times mx: at each age, the
   ; share of females that survive to that age (lx) times the daughters born per female alive at that age (mx). A
